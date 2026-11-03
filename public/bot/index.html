@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
 <title>myWIPhealing — Impact Survey</title>
 <meta name="theme-color" content="#F5EFE6">
 <link rel="icon" href="/img/favicon.webp" type="image/webp">
@@ -141,9 +141,9 @@
   @media (min-width: 768px) and (max-height: 720px) { .stage { margin: 10px 0 14px; } }
   @media (max-height: 520px) { .hero .sub, .hero .meta { display: none; } }
 
-  /* Typing on a phone or tablet: the keyboard takes half the screen, so drop
-     the site bar and keep the header slim to leave room for the chat. */
-  body.typing .sitebar, body.typing .doodles { display: none; }
+  /* Typing on a tablet: the keyboard takes half the screen, so drop the site
+     bar and keep the header slim to leave room for the chat. */
+  @media (min-width: 768px) { body.typing .sitebar, body.typing .doodles { display: none; } }
 
   /* ── Chat ── */
   #chat {
@@ -339,6 +339,27 @@
     to   { opacity: 1; transform: scale(1) rotate(var(--rot)); }
   }
 
+  /* ── Phones: the page itself scrolls ──
+     A full-height, non-scrolling page pins the composer to the bottom edge,
+     which iOS Safari's floating toolbar (and the keyboard) can cover. Letting
+     the document scroll means the browser always brings the end of the page,
+     where the composer sticks, into view above both. */
+  @media (max-width: 767px) {
+    body { display: block; height: auto; overflow: visible; }
+    .stage { display: block; margin: 0 auto; }
+    #chat { overflow: visible; padding-bottom: 14px; }
+    header.hero.slim {
+      position: sticky; top: 0; z-index: 5;
+      background: rgba(245,239,230,.96);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    }
+    form {
+      position: sticky; z-index: 5;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      margin-bottom: max(16px, env(safe-area-inset-bottom));
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
     #chat { scroll-behavior: auto; }
@@ -495,7 +516,12 @@ async function showCircleLink() {
 let chipRow = null;
 let lastRole = null;
 
-function scrollDown() { chat.scrollTop = chat.scrollHeight; }
+// Phones scroll the whole page (see the CSS); wider screens scroll the chat.
+const phone = window.matchMedia("(max-width: 767px)");
+function scrollDown() {
+  if (phone.matches) window.scrollTo({ top: document.documentElement.scrollHeight });
+  else chat.scrollTop = chat.scrollHeight;
+}
 
 function addRow(cls) {
   const row = document.createElement("div");
@@ -741,15 +767,19 @@ chat.addEventListener("scroll", () => {
   if (chat.scrollTop > 30) hero.classList.add("slim");
   else if (!document.body.classList.contains("typing") && chat.scrollTop < 8 && chat.scrollHeight > chat.clientHeight + 160) hero.classList.remove("slim");
 }, { passive: true });
+window.addEventListener("scroll", () => {
+  if (phone.matches && window.scrollY > 30) hero.classList.add("slim");
+}, { passive: true });
 
-// Keep the page exactly as tall as what's visible. Android (with the
-// interactive-widget hint) shrinks the page itself when the keyboard opens;
-// iOS doesn't, it overlays the keyboard and pans the page, which pushes the
-// composer off screen. Sizing to visualViewport and undoing the pan keeps
-// the composer sitting just above the keyboard on both.
+// Tablets and up: keep the page exactly as tall as what's visible. Android
+// (with the interactive-widget hint) shrinks the page itself when the
+// keyboard opens; iOS doesn't, it overlays the keyboard and pans the page,
+// which pushes the composer off screen. Sizing to visualViewport and undoing
+// the pan keeps the composer sitting just above the keyboard on both. Phones
+// scroll the page instead and need none of this.
 const vv = window.visualViewport;
 function fitViewport() {
-  if (!vv) return;
+  if (!vv || phone.matches) return;
   document.documentElement.style.setProperty("--app-h", Math.round(vv.height) + "px");
   if (vv.offsetTop > 0 || window.scrollY > 0) window.scrollTo(0, 0);
 }
@@ -766,7 +796,7 @@ input.addEventListener("focus", () => {
   hero.classList.add("slim");
   // Once the keyboard has finished sliding up, bring the question and the
   // box back into view.
-  setTimeout(() => { fitViewport(); scrollDown(); input.scrollIntoView({ block: "nearest" }); }, 300);
+  setTimeout(() => { fitViewport(); if (!phone.matches) scrollDown(); input.scrollIntoView({ block: "nearest" }); }, 300);
 });
 input.addEventListener("blur", () => {
   document.body.classList.remove("typing");
@@ -786,6 +816,7 @@ langPick.querySelectorAll("[data-lang]").forEach((b) => {
     input.placeholder = t("placeholder");
     langPick.remove();
     form.hidden = false;
+    if (phone.matches) hero.classList.add("slim");
     linkReady.then(callAI);
   };
 });
