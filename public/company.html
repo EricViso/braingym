@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>myWIPhealing — Company Dashboard</title>
+<meta name="theme-color" content="#F5EFE6">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/img/favicon.webp" type="image/webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/brand.css">
+<link rel="stylesheet" href="/wip.css">
+<style>
+  :root {
+    --accent: var(--forest);
+    --rev: #2a6f2b;   /* revenue series */
+    --cost: #ef6442;  /* cost series */
+  }
+  body { overflow-x: hidden; }
+  .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .muted { color: var(--muted); }
+  .hidden { display: none !important; }
+
+  /* ── Month bar ── */
+  .monthbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .monthbar h2 { font-family: var(--font-display); font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; min-width: 210px; text-align: center; }
+  .iconbtn {
+    width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid var(--ink); background: var(--white);
+    font-size: 18px; font-weight: 700; cursor: pointer; display: grid; place-items: center; color: var(--ink);
+  }
+  .iconbtn:hover { background: var(--banana-bright); }
+  .monthbar .spacer { flex: 1; }
+  .role-pill { font-size: 11.5px; font-weight: 700; border: 1.2px solid var(--banana-pastel); color: var(--banana-pastel); border-radius: var(--radius-pill); padding: 2px 10px; text-transform: capitalize; }
+  .whoami { color: rgba(255,255,255,.78); font-size: 12.5px; display: flex; align-items: center; gap: 8px; }
+
+  /* ── KPIs ── */
+  .kpi .kpi-value { font-size: 34px; }
+  .kpi .kpi-value small { font-size: 15px; font-weight: 700; margin-right: 4px; }
+  .kpi .kpi-context { color: var(--muted-strong); line-height: 1.45; }
+  .kpi.alert { border-color: var(--warn); box-shadow: 4px 4px 0 var(--coral-site); }
+  .neg-val { color: var(--warn); }
+
+  /* ── Chart ── */
+  .legend { display: flex; gap: 16px; font-size: 12.5px; color: var(--muted-strong); margin: -6px 0 10px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .chartwrap { position: relative; }
+  .chartwrap svg { width: 100%; height: auto; display: block; }
+  .chartwrap .slot { cursor: pointer; }
+  .chartwrap .slot:hover .hl, .chartwrap .slot.on .hl { fill: rgba(213,221,100,.35); }
+  .tip {
+    position: absolute; pointer-events: none; background: var(--white); border: 1.5px solid var(--ink);
+    border-radius: 12px; padding: 8px 12px; font-size: 12.5px; box-shadow: 3px 3px 0 var(--ink); min-width: 170px; z-index: 3;
+  }
+  .tip b { font-family: var(--font-display); display: block; margin-bottom: 4px; }
+  .tip .row { display: flex; justify-content: space-between; gap: 14px; }
+  .ytd { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 13px; margin-top: 10px; color: var(--muted-strong); }
+  .ytd strong { color: var(--ink); }
+
+  /* ── Tables ── */
+  .tablewrap { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+  table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.t th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); font-weight: 700; padding: 6px 8px; border-bottom: 1.5px solid var(--ink); white-space: nowrap; }
+  table.t td { padding: 9px 8px; border-bottom: 1px dashed var(--line); vertical-align: top; }
+  table.t td.r, table.t th.r { text-align: right; }
+  table.t tfoot td { font-weight: 700; border-bottom: none; border-top: 1.5px solid var(--ink); }
+  table.t tr.click { cursor: pointer; }
+  table.t tr.click:hover td { background: var(--banana-pastel); }
+  .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+  /* ── Schedule ── */
+  .cardhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .cardhead h3 { margin: 0 !important; }
+  .cardhead .spacer { flex: 1; }
+  .day { display: grid; grid-template-columns: 64px 1fr; gap: 14px; padding: 12px 0; border-bottom: 1px dashed var(--line); }
+  .day:last-child { border-bottom: none; }
+  .datechip { border: 1.5px solid var(--ink); border-radius: 14px; text-align: center; padding: 6px 0; background: var(--white); height: fit-content; }
+  .datechip .d { font-family: var(--font-display); font-weight: 800; font-size: 1.4rem; line-height: 1; }
+  .datechip .w { font-size: 10.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+  .datechip.today { background: var(--banana-bright); }
+  .sess { border: 1.5px solid rgba(29,29,31,.2); border-radius: 16px; padding: 10px 14px; margin-bottom: 8px; cursor: pointer; background: var(--white); display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .sess:last-child { margin-bottom: 0; }
+  .sess:hover { border-color: var(--ink); box-shadow: 3px 3px 0 var(--banana-bright); }
+  .sess .main { flex: 1 1 260px; min-width: 0; }
+  .sess .title { font-weight: 700; }
+  .sess .meta { font-size: 12.5px; color: var(--muted-strong); margin-top: 3px; }
+  .sess .money { text-align: right; font-size: 12.5px; flex: 0 0 auto; }
+  .sess .money .big { font-family: var(--font-mono); font-weight: 600; font-size: 14px; }
+  .sess.cancelled { opacity: .55; }
+  .sess.cancelled .title { text-decoration: line-through; }
+  .tags { display: inline-flex; gap: 6px; flex-wrap: wrap; margin-left: 6px; vertical-align: 1px; }
+  .tag { font-size: 11px; }
+  .tag.s-confirmed { background: var(--mint) !important; }
+  .tag.s-completed { background: var(--sky) !important; }
+  .tag.s-cancelled { background: var(--white) !important; color: var(--muted) !important; }
+  .tag.s-planned { background: var(--banana-pastel) !important; }
+  .tag.circle { background: var(--pink) !important; }
+  .status { font-size: 11.5px; font-weight: 700; border-radius: var(--radius-pill); padding: 2px 9px; border: 1.2px solid var(--ink); white-space: nowrap; display: inline-block; }
+  .status.paid { background: var(--mint); }
+  .status.unpaid, .status.pending, .status.invoiced { background: var(--banana-pastel); }
+  .status.quoted { background: var(--white); color: var(--muted-strong); border-style: dashed; }
+  .status.overdue { background: var(--coral-site); color: var(--white); border-color: var(--coral-site); }
+  .empty { color: var(--muted); font-size: 13.5px; padding: 10px 0; }
+
+  /* ── Pills filter ── */
+  .pills { display: inline-flex; border: 1.5px solid var(--ink); border-radius: var(--radius-pill); overflow: hidden; }
+  .pills button { border: none; background: var(--white); padding: 6px 12px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--ink); }
+  .pills button + button { border-left: 1.5px solid var(--ink); }
+  .pills button.on { background: var(--ink); color: var(--white); }
+
+  /* ── Category bars ── */
+  .catrow { display: flex; align-items: center; gap: 10px; font-size: 12.5px; margin-bottom: 7px; }
+  .catrow .name { flex: 0 0 130px; color: var(--muted-strong); }
+  .catrow .track { flex: 1; height: 14px; background: var(--stone); border-radius: var(--radius-pill); overflow: hidden; border: 1.2px solid var(--ink); }
+  .catrow .fill { height: 100%; background: var(--cost); border-radius: var(--radius-pill); }
+  .catrow .val { flex: 0 0 96px; text-align: right; }
+
+  /* ── Dialogs ── */
+  dialog { margin: auto; border: 1.5px solid var(--ink); border-radius: 24px; padding: 0; width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 32px); box-shadow: 6px 6px 0 var(--ink); }
+  dialog::backdrop { background: rgba(29,29,31,.45); }
+  dialog form { padding: 22px 24px; }
+  dialog h3 { font-family: var(--font-display); font-size: 1.3rem; font-weight: 800; margin-bottom: 14px; }
+  .fgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px 14px; }
+  .fgrid .wide { grid-column: 1 / -1; }
+  .fgrid label, .costs label { display: block; font-size: 12px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+  .fgrid input, .fgrid select, .fgrid textarea, .costs input, .costs select, .teamadd input, .teamadd select, .teamrow select {
+    width: 100%; font: inherit; font-size: 14px; padding: 8px 12px; border: 1.5px solid var(--ink); border-radius: 12px; background: var(--white); color: var(--ink);
+  }
+  .fgrid textarea { min-height: 70px; resize: vertical; }
+  .fgrid input:focus, .fgrid select:focus, .fgrid textarea:focus, .costs input:focus, .costs select:focus { outline: none; box-shadow: 3px 3px 0 var(--banana-bright); }
+  .fgrid input:disabled, .fgrid select:disabled, .fgrid textarea:disabled, .costs input:disabled, .costs select:disabled { background: var(--stone); }
+  .section-label { grid-column: 1 / -1; font-family: var(--font-display); font-weight: 700; font-size: 1rem; margin-top: 8px; padding-top: 12px; border-top: 1.5px dashed var(--line); }
+  .costs { grid-column: 1 / -1; }
+  /* Two rows per line: what & who, then how much & when. */
+  .costline { display: grid; grid-template-columns: 1fr 1.3fr 1.2fr 28px; gap: 6px 8px; align-items: end; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px dashed var(--line); }
+  .costline .x { border: none; background: none; font-size: 20px; cursor: pointer; padding-bottom: 6px; color: var(--muted); }
+  .costline .x:hover { color: var(--warn); }
+  .costs-total { text-align: right; font-size: 13px; margin-top: 4px; }
+  .dlg-actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; align-items: center; }
+  .dlg-actions .spacer { flex: 1; }
+  .dlg-err { color: var(--warn); font-size: 13px; min-height: 1.2em; margin-top: 10px; }
+  .note { font-size: 12.5px; color: var(--muted-strong); background: var(--banana-pastel); border-radius: 12px; padding: 8px 12px; margin-bottom: 14px; }
+  .btn-danger { background: var(--white); color: var(--warn); border: 1.5px solid var(--warn); }
+
+  .teamrow { display: grid; grid-template-columns: 1fr 130px 80px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 13.5px; }
+  .teamadd { display: grid; grid-template-columns: 1.4fr 1fr 120px auto; gap: 8px; margin-top: 14px; }
+
+  .split { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  #costing td:first-child, #payments td:nth-child(2) { min-width: 200px; }
+  @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) {
+    .wrap { padding: 16px 16px 12px; }
+    .costline { grid-template-columns: 1fr 1fr 28px; }
+    .costline .x { grid-column: 3; grid-row: 1; }
+    .fgrid { grid-template-columns: 1fr; }
+    .monthbar h2 { min-width: 0; font-size: 1.3rem; }
+    .day { grid-template-columns: 50px 1fr; gap: 10px; }
+    .sess .money { text-align: left; }
+    .teamadd { grid-template-columns: 1fr; }
+    .teamrow { grid-template-columns: 1fr 110px; }
+    .teamrow > :last-child { grid-column: 1 / -1; justify-self: start; }
+    .catrow .name { flex-basis: 96px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="loading" class="wrap"><div class="card empty">Loading…</div></div>
+
+<div id="dash" class="wrap stack hidden">
+  <div class="appbar">
+    <svg class="sticker a" viewBox="0 0 100 100" aria-hidden="true"><use href="/img/doodles.svg#d-sparkle"/></svg>
+    <svg class="sticker b" viewBox="0 0 100 100" aria-hidden="true"><use href="/img/doodles.svg#d-gold"/></svg>
+    <div class="brand-mark">
+      <span class="logo-badge"><img src="/img/wip-logo.png" alt=""></span>
+      <div>
+        <h1>myWIPhealing <span class="swash">Company</span></h1>
+        <div class="subtitle">Schedule · revenue · programme costing · vendor payments</div>
+      </div>
+    </div>
+    <div class="bar-actions">
+      <span class="whoami"><span id="whoami"></span><span class="role-pill" id="rolePill"></span></span>
+      <a class="btn btn-ghost-dark btn-sm hidden" id="hubBtn" href="/admin.html">Admin Hub</a>
+      <button class="btn btn-ghost-dark btn-sm hidden" id="teamBtn" onclick="openTeam()">Team access</button>
+      <button class="btn btn-ghost-dark btn-sm" onclick="exportCSV()">⬇ CSV</button>
+      <button class="btn btn-on-dark btn-sm" onclick="logout()">Logout</button>
+    </div>
+  </div>
+
+  <div class="monthbar">
+    <button class="iconbtn" onclick="shiftMonth(-1)" aria-label="Previous month">‹</button>
+    <h2 id="monthTitle"></h2>
+    <button class="iconbtn" onclick="shiftMonth(1)" aria-label="Next month">›</button>
+    <button class="btn btn-outline btn-sm" onclick="goToday()">This month</button>
+    <span class="spacer"></span>
+    <button class="btn btn-banana btn-sm edit-only" onclick="openProgramme()">+ Programme</button>
+    <button class="btn btn-outline btn-sm edit-only" onclick="openEntry()">+ Income / expense</button>
+  </div>
+
+  <div class="grid grid-4" id="kpis"></div>
+
+  <div class="card">
+    <h3><span class="dot"></span> Revenue vs costs, <span id="chartYear"></span></h3>
+    <div class="legend"><span><i style="background:var(--rev)"></i>Revenue</span><span><i style="background:var(--cost)"></i>Costs</span><span class="muted">Click a month to open it</span></div>
+    <div class="chartwrap" id="chart"></div>
+    <div class="ytd" id="ytd"></div>
+    <details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-size:12.5px">Monthly figures as a table</summary><div class="tablewrap" id="monthTable"></div></details>
+  </div>
+
+  <div class="card">
+    <div class="cardhead"><h3><span class="dot"></span> Programme schedule</h3><span class="spacer"></span><span class="muted" id="schedCount" style="font-size:12.5px"></span></div>
+    <div id="schedule"></div>
+  </div>
+
+  <div class="grid split">
+    <div class="card">
+      <h3><span class="dot"></span> Programme costing</h3>
+      <div class="tablewrap" id="costing"></div>
+    </div>
+    <div class="card">
+      <h3><span class="dot"></span> Where the money went</h3>
+      <div id="categories"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cardhead">
+      <h3><span class="dot"></span> Vendor payments</h3><span class="spacer"></span>
+      <div class="pills" id="payFilter">
+        <button data-f="outstanding" class="on">Outstanding</button><button data-f="month">This month</button><button data-f="paid">Paid</button>
+      </div>
+    </div>
+    <div class="tablewrap" id="payments"></div>
+  </div>
+
+  <div class="card">
+    <div class="cardhead"><h3><span class="dot"></span> Other income &amp; overheads</h3><span class="spacer"></span><span class="muted" style="font-size:12.5px">Not tied to a programme: grants, rent, software…</span></div>
+    <div class="tablewrap" id="entries"></div>
+  </div>
+
+  <div class="foot">
+    <span class="brand">myWIPhealing · Company Dashboard</span>
+    <span>Internal · team only · amounts in RM</span>
+    <span>Powered by Gym Brain</span>
+  </div>
+</div>
+
+<!-- Programme editor -->
+<dialog id="progDlg">
+  <form method="dialog" onsubmit="event.preventDefault(); saveProgramme()">
+    <h3 id="progTitle">Programme</h3>
+    <div class="note hidden" id="progNote"></div>
+    <div class="fgrid">
+      <div class="wide"><label for="p_title">Title</label><input id="p_title" required maxlength="160" placeholder="e.g. Petronas Wellbeing Day: Art Jam"></div>
+      <div><label for="p_programme">Programme</label><input id="p_programme" list="progList" maxlength="80" placeholder="e.g. WIP Seni Scape"></div>
+      <div><label for="p_segment">Segment</label><select id="p_segment"></select></div>
+      <div><label for="p_client">Client / organiser</label><input id="p_client" maxlength="160"></div>
+      <div><label for="p_status">Status</label><select id="p_status"></select></div>
+      <div><label for="p_date">Date</label><input id="p_date" type="date" required></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div><label for="p_start">Start</label><input id="p_start" type="time"></div>
+        <div><label for="p_end">End</label><input id="p_end" type="time"></div>
+      </div>
+      <div><label for="p_venue">Venue</label><input id="p_venue" maxlength="200"></div>
+      <div><label for="p_facilitator">Facilitator(s)</label><input id="p_facilitator" maxlength="160"></div>
+      <div><label for="p_pax">Participants</label><input id="p_pax" type="number" min="0" step="1"></div>
+
+      <div class="section-label">Revenue</div>
+      <div><label for="p_rev">Amount (RM)</label><input id="p_rev" type="number" min="0" step="0.01" placeholder="0.00"></div>
+      <div><label for="p_revStatus">Payment status</label><select id="p_revStatus"></select></div>
+      <div><label for="p_invoice">Invoice no.</label><input id="p_invoice" maxlength="60"></div>
+      <div><label for="p_revPaid">Received on</label><input id="p_revPaid" type="date"></div>
+
+      <div class="section-label">Costs &amp; vendor payments</div>
+      <div class="costs">
+        <div id="costLines"></div>
+        <button type="button" class="btn btn-outline btn-sm edit-only" onclick="addCostLine()">+ Cost line</button>
+        <div class="costs-total" id="costTotal"></div>
+      </div>
+
+      <div class="wide"><label for="p_notes">Notes</label><textarea id="p_notes" maxlength="2000"></textarea></div>
+    </div>
+    <div class="dlg-err" id="progErr" role="alert"></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-danger btn-sm hidden" id="progDelete" onclick="deleteProgramme()">Delete</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-outline btn-sm" onclick="$('progDlg').close()">Close</button>
+      <button type="submit" class="btn btn-primary btn-sm" id="progSave">Save programme</button>
+    </div>
+  </form>
+</dialog>
+<datalist id="progList"></datalist>
+
+<!-- Income / expense editor -->
+<dialog id="entryDlg">
+  <form method="dialog" onsubmit="event.preventDefault(); saveEntry()">
+    <h3 id="entryTitle">Income / expense</h3>
+    <div class="fgrid">
+      <div><label for="e_kind">Type</label><select id="e_kind" onchange="fillEntryCategories()"><option value="expense">Expense (we pay)</option><option value="income">Income (we receive)</option></select></div>
+      <div><label for="e_category">Category</label><select id="e_category"></select></div>
+      <div class="wide"><label for="e_description">Description</label><input id="e_description" required maxlength="200" placeholder="e.g. Studio rent, November"></div>
+      <div><label for="e_party" id="e_partyLabel">Vendor</label><input id="e_party" maxlength="120"></div>
+      <div><label for="e_amount">Amount (RM)</label><input id="e_amount" type="number" min="0" step="0.01" required></div>
+      <div><label for="e_date">Date</label><input id="e_date" type="date" required></div>
+      <div><label for="e_due">Due date</label><input id="e_due" type="date"></div>
+      <div><label for="e_status">Status</label><select id="e_status"><option value="pending">Not yet paid</option><option value="paid">Paid</option></select></div>
+      <div><label for="e_paidAt">Paid on</label><input id="e_paidAt" type="date"></div>
+      <div class="wide"><label for="e_reference">Reference (invoice / receipt no.)</label><input id="e_reference" maxlength="120"></div>
+    </div>
+    <div class="dlg-err" id="entryErr" role="alert"></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-danger btn-sm hidden" id="entryDelete" onclick="deleteEntry()">Delete</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-outline btn-sm" onclick="$('entryDlg').close()">Close</button>
+      <button type="submit" class="btn btn-primary btn-sm" id="entrySave">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Team access (admins) -->
+<dialog id="teamDlg">
+  <form method="dialog" onsubmit="event.preventDefault(); addTeam()">
+    <h3>Team access</h3>
+    <div class="note">Add someone's work email here, then they open <strong>/admin.html</strong>, tap “First time here? Set up your login” and choose their password.
+      <br><strong>Viewer</strong> sees this dashboard · <strong>Manager</strong> also adds and edits · <strong>Admin</strong> also sees participant data in the Admin Hub and manages this list.</div>
+    <div id="teamList"></div>
+    <div class="teamadd">
+      <input id="t_email" type="email" placeholder="work email" aria-label="Email" required>
+      <input id="t_name" placeholder="name" aria-label="Name" maxlength="80">
+      <select id="t_role" aria-label="Role"><option value="viewer">Viewer</option><option value="manager">Manager</option><option value="admin">Admin</option></select>
+      <button class="btn btn-primary btn-sm" type="submit">Add</button>
+    </div>
+    <div class="dlg-err" id="teamErr" role="alert"></div>
+    <div class="dlg-actions"><span class="spacer"></span><button type="button" class="btn btn-outline btn-sm" onclick="$('teamDlg').close()">Done</button></div>
+  </form>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const token = sessionStorage.getItem("adminToken") || "";
+
+let D = null;          // last /api/company/overview payload
+let OPT = {};          // option labels from the server
+let CAN_EDIT = false;
+let cur = { y: 0, m: 0 };   // selected month (m is 0-11)
+let payFilter = "outstanding";
+let editing = null;    // record open in a dialog
+
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const rm = (n, dp) => {
+  const v = Number(n) || 0;
+  return "RM " + v.toLocaleString("en-MY", { minimumFractionDigits: dp ?? (Number.isInteger(v) ? 0 : 2), maximumFractionDigits: 2 });
+};
+const monthKey = () => `${cur.y}-${String(cur.m + 1).padStart(2, "0")}`;
+const inMonth = (date) => typeof date === "string" && date.startsWith(monthKey());
+const fmtDay = (d) => d ? new Date(d + "T00:00:00").toLocaleDateString("en-MY", { day: "numeric", month: "short", year: "numeric" }) : "—";
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(opts.headers || {}) } });
+  if (res.status === 401) { sessionStorage.removeItem("adminToken"); location.replace("/admin.html?next=company"); throw new Error("Session expired"); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Server error");
+  return data;
+}
+
+function logout() {
+  sessionStorage.removeItem("adminToken"); sessionStorage.removeItem("staff");
+  // admin.html also ends the Supabase session, so the login page doesn't
+  // sign straight back in.
+  location.replace("/admin.html?logout=1");
+}
+
+// ---------- loading ----------
+
+async function load(year) {
+  D = await api("/api/company/overview?year=" + year);
+  OPT = D.options;
+  CAN_EDIT = D.canEdit;
+  render();
+}
+
+function shiftMonth(delta) {
+  let m = cur.m + delta, y = cur.y;
+  if (m < 0) { m = 11; y--; } else if (m > 11) { m = 0; y++; }
+  const yearChanged = y !== cur.y;
+  cur = { y, m };
+  if (yearChanged) load(y).catch((e) => alert(e.message)); else render();
+}
+
+function goToday() {
+  const t = D.today;
+  const y = Number(t.slice(0, 4)), m = Number(t.slice(5, 7)) - 1;
+  const yearChanged = y !== cur.y;
+  cur = { y, m };
+  if (yearChanged) load(y); else render();
+}
+
+// ---------- render ----------
+
+function render() {
+  const s = D.staff;
+  $("whoami").textContent = s.legacy ? "Team password" : (s.name || s.email);
+  $("rolePill").textContent = s.role;
+  $("hubBtn").classList.toggle("hidden", s.role !== "admin");
+  $("teamBtn").classList.toggle("hidden", s.role !== "admin");
+  document.querySelectorAll(".edit-only").forEach((el) => el.classList.toggle("hidden", !CAN_EDIT));
+  $("monthTitle").textContent = `${MONTHS[cur.m]} ${cur.y}`;
+  $("chartYear").textContent = cur.y;
+  $("progList").innerHTML = [...new Set(D.programmes.map((p) => p.programme).filter(Boolean))].map((p) => `<option value="${esc(p)}">`).join("");
+
+  renderKpis();
+  renderChart();
+  renderSchedule();
+  renderCosting();
+  renderPayments();
+  renderEntries();
+}
+
+function renderKpis() {
+  const m = D.summary.months[cur.m];
+  const outstanding = D.payments.filter((v) => v.status === "unpaid");
+  const owed = outstanding.reduce((s, v) => s + v.amount, 0);
+  const overdue = outstanding.filter((v) => v.overdue);
+  const margin = m.revenue ? Math.round((m.profit / m.revenue) * 100) : null;
+  const receivable = Math.max(0, m.revenue - m.collected);
+  $("kpis").innerHTML = [
+    `<div class="kpi"><div class="kpi-label">Revenue · ${MONTHS[cur.m].slice(0, 3)}</div>
+      <div class="kpi-value num"><small>RM</small>${(m.revenue).toLocaleString("en-MY", { maximumFractionDigits: 0 })}</div>
+      <div class="kpi-context">${rm(m.collected)} received · ${rm(receivable)} still to come${m.pipeline ? `<br>${rm(m.pipeline)} quoted, not yet confirmed` : ""}</div></div>`,
+    `<div class="kpi"><div class="kpi-label">Costs · ${MONTHS[cur.m].slice(0, 3)}</div>
+      <div class="kpi-value num"><small>RM</small>${(m.costs).toLocaleString("en-MY", { maximumFractionDigits: 0 })}</div>
+      <div class="kpi-context">${rm(m.programmeCosts)} programmes · ${rm(m.overheads)} overheads</div></div>`,
+    `<div class="kpi"><div class="kpi-label">Profit · ${MONTHS[cur.m].slice(0, 3)}</div>
+      <div class="kpi-value num ${m.profit < 0 ? "neg-val" : ""}"><small>RM</small>${(m.profit).toLocaleString("en-MY", { maximumFractionDigits: 0 })}</div>
+      <div class="kpi-context">${margin === null ? "No revenue this month" : `${margin}% margin`} · ${m.programmes} programme${m.programmes === 1 ? "" : "s"}</div></div>`,
+    `<div class="kpi ${overdue.length ? "alert" : ""}"><div class="kpi-label">Vendors to pay</div>
+      <div class="kpi-value num"><small>RM</small>${owed.toLocaleString("en-MY", { maximumFractionDigits: 0 })}</div>
+      <div class="kpi-context">${outstanding.length} unpaid${overdue.length ? ` · <strong style="color:var(--warn)">⚠ ${overdue.length} overdue (${rm(overdue.reduce((s, v) => s + v.amount, 0))})</strong>` : " · none overdue"}</div></div>`,
+  ].join("");
+}
+
+// Grouped bars: revenue and costs per month, one shared RM axis.
+function renderChart() {
+  const months = D.summary.months;
+  const W = 1000, H = 250, L = 52, R = 8, T = 10, B = 26;
+  const max = Math.max(1, ...months.map((m) => Math.max(m.revenue, m.costs)));
+  const step = niceStep(max / 4);
+  const top = Math.ceil(max / step) * step;
+  const y = (v) => T + (H - T - B) * (1 - v / top);
+  const slot = (W - L - R) / 12, bw = Math.min(18, slot / 2 - 6);
+  const bar = (x, v, color) => {
+    if (v <= 0) return "";
+    const y0 = y(0), y1 = y(v), r = Math.min(4, (y0 - y1) / 2, bw / 2);
+    return `<path fill="${color}" d="M${x},${y0} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + bw - r} Q${x + bw},${y1} ${x + bw},${y1 + r} V${y0} Z"/>`;
+  };
+  let grid = "";
+  for (let v = 0; v <= top + 0.001; v += step) {
+    grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(29,29,31,${v === 0 ? .5 : .1})" stroke-width="1"/>
+      <text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="10.5" fill="rgba(29,29,31,.6)" font-family="JetBrains Mono, monospace">${shortRM(v)}</text>`;
+  }
+  const slots = months.map((m, i) => {
+    const x0 = L + i * slot, cx = x0 + slot / 2;
+    return `<g class="slot ${i === cur.m ? "on" : ""}" data-i="${i}">
+      <rect class="hl" x="${x0 + 1}" y="${T}" width="${slot - 2}" height="${H - T - B}" rx="8" fill="transparent"/>
+      ${bar(cx - bw - 1, m.revenue, "var(--rev)")}${bar(cx + 1, m.costs, "var(--cost)")}
+      <text x="${cx}" y="${H - 8}" text-anchor="middle" font-size="11" fill="${i === cur.m ? "#1d1d1f" : "rgba(29,29,31,.6)"}" font-weight="${i === cur.m ? 700 : 400}">${MONTHS[i].slice(0, 3)}</text>
+    </g>`;
+  }).join("");
+  $("chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Revenue and costs by month, ${cur.y}">${grid}${slots}</svg><div class="tip hidden" id="tip"></div>`;
+
+  const svg = $("chart").querySelector("svg"), tip = $("tip");
+  svg.querySelectorAll(".slot").forEach((g) => {
+    const i = Number(g.dataset.i), m = months[i];
+    g.addEventListener("click", () => { cur.m = i; render(); });
+    g.addEventListener("mousemove", (ev) => {
+      tip.innerHTML = `<b>${MONTHS[i]} ${cur.y}</b>
+        <div class="row"><span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--rev);margin-right:5px"></i>Revenue</span><span class="num">${rm(m.revenue)}</span></div>
+        <div class="row"><span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--cost);margin-right:5px"></i>Costs</span><span class="num">${rm(m.costs)}</span></div>
+        <div class="row" style="border-top:1px dashed var(--line);margin-top:4px;padding-top:4px"><span>Profit</span><span class="num" style="${m.profit < 0 ? "color:var(--warn)" : ""}">${rm(m.profit)}</span></div>
+        <div class="muted" style="font-size:11px;margin-top:2px">${m.programmes} programme${m.programmes === 1 ? "" : "s"}</div>`;
+      tip.classList.remove("hidden");
+      const box = $("chart").getBoundingClientRect();
+      const x = ev.clientX - box.left, w = tip.offsetWidth;
+      tip.style.left = Math.max(0, Math.min(box.width - w, x + 14 > box.width - w ? x - w - 14 : x + 14)) + "px";
+      tip.style.top = Math.max(0, ev.clientY - box.top - 40) + "px";
+    });
+    g.addEventListener("mouseleave", () => tip.classList.add("hidden"));
+  });
+
+  const t = D.summary.total;
+  $("ytd").innerHTML = `<span>${cur.y} so far: <strong class="num">${rm(t.revenue)}</strong> revenue</span>
+    <span><strong class="num">${rm(t.costs)}</strong> costs</span>
+    <span><strong class="num" style="${t.profit < 0 ? "color:var(--warn)" : ""}">${rm(t.profit)}</strong> profit${t.revenue ? ` (${Math.round((t.profit / t.revenue) * 100)}%)` : ""}</span>
+    <span><strong class="num">${t.programmes}</strong> programmes</span>
+    ${t.pipeline ? `<span><strong class="num">${rm(t.pipeline)}</strong> quoted</span>` : ""}`;
+
+  $("monthTable").innerHTML = `<table class="t"><thead><tr><th>Month</th><th class="r">Programmes</th><th class="r">Revenue</th><th class="r">Received</th><th class="r">Programme costs</th><th class="r">Overheads</th><th class="r">Profit</th></tr></thead>
+    <tbody>${months.map((m, i) => `<tr><td>${MONTHS[i]}</td><td class="r num">${m.programmes}</td><td class="r num">${rm(m.revenue)}</td><td class="r num">${rm(m.collected)}</td><td class="r num">${rm(m.programmeCosts)}</td><td class="r num">${rm(m.overheads)}</td><td class="r num">${rm(m.profit)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td>Total</td><td class="r num">${t.programmes}</td><td class="r num">${rm(t.revenue)}</td><td class="r num">${rm(t.collected)}</td><td class="r num">${rm(t.programmeCosts)}</td><td class="r num">${rm(t.overheads)}</td><td class="r num">${rm(t.profit)}</td></tr></tfoot></table>`;
+}
+
+function niceStep(raw) {
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const n = raw / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+const shortRM = (v) => v >= 1e6 ? (v / 1e6).toFixed(v % 1e6 ? 1 : 0) + "m" : v >= 1000 ? (v / 1000).toFixed(v % 1000 ? 1 : 0) + "k" : String(v);
+
+const costOf = (p) => (p.costs || []).reduce((s, c) => s + (Number(c.amount) || 0), 0);
+const monthProgrammes = () => D.programmes.filter((p) => inMonth(p.date));
+
+function renderSchedule() {
+  const list = monthProgrammes();
+  const active = list.filter((p) => p.status !== "cancelled").length;
+  $("schedCount").textContent = `${active} programme${active === 1 ? "" : "s"}${list.length - active ? ` · ${list.length - active} cancelled` : ""}`;
+  if (!list.length) {
+    $("schedule").innerHTML = `<div class="empty">Nothing scheduled in ${MONTHS[cur.m]}.${CAN_EDIT ? " Use “+ Programme” to add one." : ""}</div>`;
+    return;
+  }
+  const byDay = new Map();
+  for (const p of list) { if (!byDay.has(p.date)) byDay.set(p.date, []); byDay.get(p.date).push(p); }
+  $("schedule").innerHTML = [...byDay.entries()].map(([date, items]) => {
+    const d = new Date(date + "T00:00:00");
+    return `<div class="day">
+      <div class="datechip ${date === D.today ? "today" : ""}"><div class="w">${d.toLocaleDateString("en-MY", { weekday: "short" })}</div><div class="d">${d.getDate()}</div></div>
+      <div>${items.map(sessionCard).join("")}</div>
+    </div>`;
+  }).join("");
+}
+
+function sessionCard(p) {
+  const cost = costOf(p), rev = Number(p.revenue && p.revenue.amount) || 0;
+  const time = [p.startTime, p.endTime].filter(Boolean).join("–");
+  const meta = [time, p.client, p.venue, p.facilitator && "with " + p.facilitator, p.pax ? p.pax + " pax" : ""].filter(Boolean).map(esc).join(" · ");
+  const revStatus = p.revenue && p.revenue.status;
+  return `<div class="sess ${p.status === "cancelled" ? "cancelled" : ""}" onclick="openProgramme('${esc(p.id)}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')openProgramme('${esc(p.id)}')">
+    <div class="main">
+      <div><span class="title">${esc(p.title)}</span><span class="tags">
+        <span class="tag s-${esc(p.status)}">${esc(OPT.statuses[p.status] || p.status)}</span>
+        ${p.source === "circle" ? `<span class="tag circle">Harmoni Circle</span>` : `<span class="tag">${esc(OPT.segments[p.segment] || p.segment)}</span>`}
+      </span></div>
+      <div class="meta">${meta || "&nbsp;"}</div>
+      ${p.programme && p.source !== "circle" ? `<div class="sub">${esc(p.programme)}</div>` : ""}
+    </div>
+    <div class="money">
+      <div class="big">${rm(rev)}</div>
+      <div><span class="status ${esc(revStatus)}">${esc(OPT.revenueStatuses[revStatus] || revStatus)}</span></div>
+      ${p.source === "circle" ? `<div class="sub">${esc(p.revenue.note)}</div>` : `<div class="sub">costs ${rm(cost)} · margin ${rm(rev - cost)}</div>`}
+    </div>
+  </div>`;
+}
+
+function renderCosting() {
+  const list = monthProgrammes().filter((p) => p.status !== "cancelled" || costOf(p) > 0 || (p.revenue && p.revenue.status === "paid"));
+  if (!list.length) { $("costing").innerHTML = `<div class="empty">No programmes to cost in ${MONTHS[cur.m]}.</div>`; }
+  else {
+    let tr = 0, tc = 0;
+    const rows = list.map((p) => {
+      // Quotes aren't revenue yet: they stay out of the totals, and their
+      // margin is shown as projected.
+      const quoted = p.revenue && p.revenue.status === "quoted";
+      const rev = quoted ? 0 : Number(p.revenue && p.revenue.amount) || 0;
+      const cost = costOf(p); tr += rev; tc += cost;
+      const basis = quoted ? Number(p.revenue.amount) || 0 : rev;
+      const pct = basis ? Math.round(((basis - cost) / basis) * 100) : null;
+      const cats = {};
+      for (const c of p.costs || []) cats[c.category] = (cats[c.category] || 0) + (Number(c.amount) || 0);
+      const breakdown = Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(OPT.costCategories[k] || k)} ${rm(v)}`).join(" · ");
+      const perPax = p.pax && cost ? ` · ${rm(cost / p.pax, 2)}/pax` : "";
+      return `<tr class="click" onclick="openProgramme('${esc(p.id)}')">
+        <td>${esc(p.title)}<div class="sub">${fmtDay(p.date)}${breakdown ? " · " + breakdown : p.source === "circle" ? " · host-run, costs settled with host" : " · no costs added"}${perPax}</div></td>
+        <td class="r num">${p.revenue && p.revenue.status === "quoted" ? `<span class="muted">${rm(p.revenue.amount)} quoted</span>` : rm(rev)}</td>
+        <td class="r num">${rm(cost)}</td>
+        <td class="r num ${quoted ? "muted" : ""}" style="${basis - cost < 0 ? "color:var(--warn)" : ""}">${rm(basis - cost)}${quoted ? `<div class="sub">projected</div>` : ""}</td>
+        <td class="r num ${quoted ? "muted" : ""}">${pct === null ? "—" : pct + "%"}</td></tr>`;
+    }).join("");
+    $("costing").innerHTML = `<table class="t"><thead><tr><th>Programme</th><th class="r">Revenue</th><th class="r">Cost</th><th class="r">Margin</th><th class="r">%</th></tr></thead>
+      <tbody>${rows}</tbody><tfoot><tr><td>Total</td><td class="r num">${rm(tr)}</td><td class="r num">${rm(tc)}</td><td class="r num">${rm(tr - tc)}</td><td class="r num">${tr ? Math.round(((tr - tc) / tr) * 100) + "%" : "—"}</td></tr></tfoot></table>`;
+  }
+
+  // Every cost this month by category: programme cost lines + overheads.
+  const cats = {};
+  for (const p of monthProgrammes()) for (const c of p.costs || []) cats[c.category] = (cats[c.category] || 0) + (Number(c.amount) || 0);
+  for (const e of D.entries) if (e.kind === "expense" && inMonth(e.date)) cats[e.category] = (cats[e.category] || 0) + (Number(e.amount) || 0);
+  const sorted = Object.entries(cats).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const max = sorted.length ? sorted[0][1] : 1;
+  $("categories").innerHTML = sorted.length
+    ? sorted.map(([k, v]) => `<div class="catrow" title="${esc(OPT.costCategories[k] || k)}: ${rm(v)}"><div class="name">${esc(OPT.costCategories[k] || k)}</div><div class="track"><div class="fill" style="width:${Math.max(2, Math.round((v / max) * 100))}%"></div></div><div class="val num">${rm(v)}</div></div>`).join("")
+    : `<div class="empty">No costs recorded in ${MONTHS[cur.m]}.</div>`;
+}
+
+function renderPayments() {
+  document.querySelectorAll("#payFilter button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.f === payFilter);
+    b.textContent = b.dataset.f === "month" ? MONTHS[cur.m].slice(0, 3) + " " + cur.y : b.dataset.f === "paid" ? "Paid" : "Outstanding";
+  });
+  const list = D.payments.filter((v) =>
+    payFilter === "outstanding" ? v.status === "unpaid" : payFilter === "paid" ? v.status === "paid" && inMonth(v.paidAt || v.dueDate) : inMonth(v.dueDate));
+  if (!list.length) {
+    $("payments").innerHTML = `<div class="empty">${payFilter === "outstanding" ? "Nothing owed to vendors right now 🎉" : payFilter === "paid" ? `No vendor payments made in ${MONTHS[cur.m]}.` : `No vendor payments due in ${MONTHS[cur.m]}.`}</div>`;
+    return;
+  }
+  const total = list.reduce((s, v) => s + v.amount, 0);
+  $("payments").innerHTML = `<table class="t"><thead><tr><th>Vendor</th><th>For</th><th>Due</th><th class="r">Amount</th><th>Status</th>${CAN_EDIT ? "<th></th>" : ""}</tr></thead><tbody>
+    ${list.map((v) => {
+      const st = v.status === "paid" ? `<span class="status paid">Paid ${v.paidAt ? fmtDay(v.paidAt) : ""}</span>` : v.overdue ? `<span class="status overdue">Overdue</span>` : `<span class="status unpaid">Unpaid</span>`;
+      const open = v.source === "entry" ? `openEntry('${esc(v.id)}')` : `openProgramme('${esc(v.id)}')`;
+      return `<tr>
+        <td><strong>${esc(v.vendor)}</strong>${v.reference ? `<div class="sub">${esc(v.reference)}</div>` : ""}</td>
+        <td><a href="#" onclick="event.preventDefault();${open}" style="color:inherit">${esc(v.description)}</a><div class="sub">${v.programme ? esc(v.programme) : "Overhead"} · ${esc(OPT.costCategories[v.category] || v.category)}</div></td>
+        <td class="num">${fmtDay(v.dueDate)}</td>
+        <td class="r num">${rm(v.amount)}</td>
+        <td>${st}</td>
+        ${CAN_EDIT ? `<td class="r"><button class="btn ${v.status === "paid" ? "btn-outline" : "btn-banana"} btn-sm" onclick="markPaid('${esc(v.source)}','${esc(v.id)}','${esc(v.costId || "")}',${v.status !== "paid"})">${v.status === "paid" ? "Undo" : "Mark paid"}</button></td>` : ""}
+      </tr>`;
+    }).join("")}
+  </tbody><tfoot><tr><td colspan="3">${list.length} payment${list.length === 1 ? "" : "s"}</td><td class="r num">${rm(total)}</td><td colspan="${CAN_EDIT ? 2 : 1}"></td></tr></tfoot></table>`;
+}
+
+function renderEntries() {
+  const list = D.entries.filter((e) => inMonth(e.date));
+  if (!list.length) { $("entries").innerHTML = `<div class="empty">No other income or overheads in ${MONTHS[cur.m]}.</div>`; return; }
+  $("entries").innerHTML = `<table class="t"><thead><tr><th>Date</th><th>Description</th><th>Category</th><th class="r">In</th><th class="r">Out</th><th>Status</th></tr></thead><tbody>
+    ${list.map((e) => {
+      const cat = e.kind === "income" ? OPT.incomeCategories[e.category] : OPT.costCategories[e.category];
+      return `<tr class="click" onclick="openEntry('${esc(e.id)}')">
+        <td class="num">${fmtDay(e.date)}</td>
+        <td>${esc(e.description)}${e.party ? `<div class="sub">${e.kind === "income" ? "from" : "to"} ${esc(e.party)}</div>` : ""}</td>
+        <td>${esc(cat || e.category)}</td>
+        <td class="r num">${e.kind === "income" ? rm(e.amount) : ""}</td>
+        <td class="r num">${e.kind === "expense" ? rm(e.amount) : ""}</td>
+        <td><span class="status ${e.status === "paid" ? "paid" : "pending"}">${e.status === "paid" ? (e.kind === "income" ? "Received" : "Paid") : (e.kind === "income" ? "Expected" : "Unpaid")}</span></td>
+      </tr>`;
+    }).join("")}</tbody></table>`;
+}
+
+// ---------- programme editor ----------
+
+const optionsHtml = (obj, sel) => Object.entries(obj).map(([k, v]) => `<option value="${esc(k)}" ${k === sel ? "selected" : ""}>${esc(v)}</option>`).join("");
+
+function openProgramme(id) {
+  const p = id ? D.programmes.find((x) => x.id === id) : null;
+  if (id && !p) return;
+  editing = p;
+  const ro = !CAN_EDIT || Boolean(p && p.readOnly);
+  const blank = { title: "", programme: "", segment: "corporate", client: "", status: "planned", date: defaultDate(), startTime: "", endTime: "", venue: "", facilitator: "", pax: "", notes: "", revenue: { amount: "", status: "quoted", invoiceNo: "", paidAt: "" }, costs: [] };
+  const v = p || blank;
+  $("progTitle").textContent = p ? (ro ? v.title : "Edit programme") : "New programme";
+  $("progNote").classList.toggle("hidden", !(p && p.source === "circle"));
+  if (p && p.source === "circle") {
+    $("progNote").innerHTML = `This is a WIP Harmoni Circle, pulled in from <a href="/admin-harmoni.html">Harmoni Circles</a>. Revenue is ticket sales from RSVPs marked paid (${esc(p.revenue.note)}; ${rm(p.revenue.collected)} received of ${rm(p.revenue.amount)}). The host's own costs (${rm(p.circle.hostCosts)}) and the facilitator's ${p.circle.facilitatorShare ?? "—"}% share are settled with the host. Record the payout as an expense if you want it counted here.`;
+  }
+  $("p_segment").innerHTML = optionsHtml(OPT.segments, v.segment);
+  $("p_status").innerHTML = optionsHtml(OPT.statuses, v.status);
+  $("p_revStatus").innerHTML = optionsHtml(OPT.revenueStatuses, v.revenue.status);
+  const set = (id, val) => { $(id).value = val ?? ""; };
+  set("p_title", v.title); set("p_programme", v.programme); set("p_client", v.client); set("p_date", v.date);
+  set("p_start", v.startTime); set("p_end", v.endTime); set("p_venue", v.venue); set("p_facilitator", v.facilitator);
+  set("p_pax", v.pax); set("p_notes", v.notes);
+  set("p_rev", v.revenue.amount || ""); set("p_invoice", v.revenue.invoiceNo); set("p_revPaid", v.revenue.paidAt);
+  $("costLines").innerHTML = "";
+  (v.costs || []).forEach((c) => addCostLine(c));
+  if (!p && !ro) addCostLine();
+  costTotalUpdate();
+  $("progDlg").querySelectorAll("input, select, textarea").forEach((el) => { el.disabled = ro; });
+  $("progDlg").querySelectorAll(".costs .edit-only, .costline .x").forEach((el) => el.classList.toggle("hidden", ro));
+  $("progSave").classList.toggle("hidden", ro);
+  $("progDelete").classList.toggle("hidden", ro || !p);
+  $("progErr").textContent = "";
+  $("progDlg").showModal();
+}
+
+function defaultDate() {
+  const t = D.today;
+  return t.startsWith(monthKey()) ? t : monthKey() + "-01";
+}
+
+function addCostLine(c = {}) {
+  const row = document.createElement("div");
+  row.className = "costline";
+  row.dataset.id = c.id || "";
+  row.innerHTML = `
+    <div><label>Category</label><select data-k="category">${optionsHtml(OPT.costCategories, c.category || "materials")}</select></div>
+    <div><label>Description</label><input data-k="description" maxlength="200" value="${esc(c.description)}" placeholder="what for"></div>
+    <div><label>Vendor / payee</label><input data-k="vendor" maxlength="120" value="${esc(c.vendor)}" placeholder="who we pay"></div>
+    <button type="button" class="x" title="Remove cost line" aria-label="Remove cost line" onclick="this.parentElement.remove(); costTotalUpdate()">×</button>
+    <div><label>Amount (RM)</label><input data-k="amount" type="number" min="0" step="0.01" value="${esc(c.amount ?? "")}"></div>
+    <div><label>Due</label><input data-k="dueDate" type="date" value="${esc(c.dueDate || "")}"></div>
+    <div><label>Paid?</label><select data-k="status"><option value="unpaid">Unpaid</option><option value="paid" ${c.status === "paid" ? "selected" : ""}>Paid</option></select></div>`;
+  row.dataset.paidAt = c.paidAt || "";
+  row.dataset.reference = c.reference || "";
+  row.querySelector('[data-k="amount"]').addEventListener("input", costTotalUpdate);
+  $("costLines").appendChild(row);
+}
+
+function readCostLines() {
+  return [...$("costLines").querySelectorAll(".costline")].map((row) => {
+    const get = (k) => row.querySelector(`[data-k="${k}"]`).value;
+    return { id: row.dataset.id || undefined, category: get("category"), description: get("description"), vendor: get("vendor"), amount: get("amount"), dueDate: get("dueDate"), status: get("status"), paidAt: row.dataset.paidAt || null, reference: row.dataset.reference || "" };
+  }).filter((c) => c.description || c.vendor || Number(c.amount));
+}
+
+function costTotalUpdate() {
+  const cost = readCostLines().reduce((s, c) => s + (Number(c.amount) || 0), 0);
+  const rev = Number($("p_rev").value) || 0;
+  $("costTotal").innerHTML = `Total cost <strong class="num">${rm(cost)}</strong> · margin <strong class="num" style="${rev - cost < 0 ? "color:var(--warn)" : ""}">${rm(rev - cost)}</strong>${rev ? ` (${Math.round(((rev - cost) / rev) * 100)}%)` : ""}`;
+}
+document.addEventListener("input", (e) => { if (e.target && e.target.id === "p_rev") costTotalUpdate(); });
+
+async function saveProgramme() {
+  const body = {
+    title: $("p_title").value, programme: $("p_programme").value, segment: $("p_segment").value, client: $("p_client").value,
+    status: $("p_status").value, date: $("p_date").value, startTime: $("p_start").value, endTime: $("p_end").value,
+    venue: $("p_venue").value, facilitator: $("p_facilitator").value, pax: $("p_pax").value === "" ? null : Number($("p_pax").value),
+    notes: $("p_notes").value,
+    revenue: { amount: $("p_rev").value, status: $("p_revStatus").value, invoiceNo: $("p_invoice").value, paidAt: $("p_revPaid").value || null },
+    costs: readCostLines(),
+  };
+  $("progSave").disabled = true; $("progErr").textContent = "";
+  try {
+    if (editing) await api("/api/company/programmes/" + encodeURIComponent(editing.id), { method: "PUT", body: JSON.stringify(body) });
+    else await api("/api/company/programmes", { method: "POST", body: JSON.stringify(body) });
+    $("progDlg").close();
+    // Jump to the programme's month so the new entry is in view.
+    const y = Number(body.date.slice(0, 4)), m = Number(body.date.slice(5, 7)) - 1;
+    cur = { y, m };
+    await load(y);
+  } catch (e) { $("progErr").textContent = e.message; }
+  finally { $("progSave").disabled = false; }
+}
+
+async function deleteProgramme() {
+  if (!editing || !confirm(`Delete “${editing.title}”? Its revenue and costs come off the dashboard.`)) return;
+  try {
+    await api("/api/company/programmes/" + encodeURIComponent(editing.id), { method: "DELETE" });
+    $("progDlg").close();
+    await load(cur.y);
+  } catch (e) { $("progErr").textContent = e.message; }
+}
+
+// ---------- income / expense editor ----------
+
+function fillEntryCategories(sel) {
+  const income = $("e_kind").value === "income";
+  $("e_category").innerHTML = optionsHtml(income ? OPT.incomeCategories : OPT.costCategories, sel);
+  $("e_partyLabel").textContent = income ? "From (payer)" : "Vendor / payee";
+  $("e_status").options[0].textContent = income ? "Not yet received" : "Not yet paid";
+  $("e_status").options[1].textContent = income ? "Received" : "Paid";
+}
+
+function openEntry(id) {
+  const e = id ? D.entries.find((x) => x.id === id) : null;
+  if (id && !e) return;
+  editing = e;
+  const v = e || { kind: "expense", category: "rent", description: "", party: "", amount: "", date: defaultDate(), dueDate: "", status: "pending", paidAt: "", reference: "" };
+  $("entryTitle").textContent = e ? (CAN_EDIT ? "Edit entry" : v.description) : "New income / expense";
+  $("e_kind").value = v.kind;
+  fillEntryCategories(v.category);
+  for (const [id2, k] of [["e_description", "description"], ["e_party", "party"], ["e_amount", "amount"], ["e_date", "date"], ["e_due", "dueDate"], ["e_status", "status"], ["e_paidAt", "paidAt"], ["e_reference", "reference"]]) $(id2).value = v[k] ?? "";
+  $("entryDlg").querySelectorAll("input, select").forEach((el) => { el.disabled = !CAN_EDIT; });
+  $("entrySave").classList.toggle("hidden", !CAN_EDIT);
+  $("entryDelete").classList.toggle("hidden", !CAN_EDIT || !e);
+  $("entryErr").textContent = "";
+  $("entryDlg").showModal();
+}
+
+async function saveEntry() {
+  const body = {
+    kind: $("e_kind").value, category: $("e_category").value, description: $("e_description").value, party: $("e_party").value,
+    amount: $("e_amount").value, date: $("e_date").value, dueDate: $("e_due").value || null, status: $("e_status").value,
+    paidAt: $("e_paidAt").value || null, reference: $("e_reference").value,
+  };
+  $("entrySave").disabled = true; $("entryErr").textContent = "";
+  try {
+    if (editing) await api("/api/company/entries/" + encodeURIComponent(editing.id), { method: "PUT", body: JSON.stringify(body) });
+    else await api("/api/company/entries", { method: "POST", body: JSON.stringify(body) });
+    $("entryDlg").close();
+    const y = Number(body.date.slice(0, 4));
+    cur = { y, m: Number(body.date.slice(5, 7)) - 1 };
+    await load(y);
+  } catch (e) { $("entryErr").textContent = e.message; }
+  finally { $("entrySave").disabled = false; }
+}
+
+async function deleteEntry() {
+  if (!editing || !confirm(`Delete “${editing.description}”?`)) return;
+  try {
+    await api("/api/company/entries/" + encodeURIComponent(editing.id), { method: "DELETE" });
+    $("entryDlg").close();
+    await load(cur.y);
+  } catch (e) { $("entryErr").textContent = e.message; }
+}
+
+async function markPaid(source, id, costId, paid) {
+  try {
+    await api("/api/company/payments/mark", { method: "POST", body: JSON.stringify({ source, id, costId: costId || undefined, paid }) });
+    await load(cur.y);
+  } catch (e) { alert(e.message); }
+}
+
+// ---------- team access ----------
+
+async function openTeam() {
+  $("teamErr").textContent = "";
+  $("teamDlg").showModal();
+  await renderTeam();
+}
+
+async function renderTeam() {
+  try {
+    const { staff, roles } = await api("/api/admin/staff");
+    const me = D.staff.email;
+    $("teamList").innerHTML = staff.length ? staff.map((s) => `<div class="teamrow">
+      <div><strong>${esc(s.name || s.email)}</strong>${s.name ? `<div class="sub">${esc(s.email)}</div>` : ""}</div>
+      ${s.fixed ? `<span class="sub">Admin (permanent)</span>` : `<select aria-label="Role for ${esc(s.email)}" onchange="setRole('${esc(s.email)}', this.value)">${roles.map((r) => `<option value="${r}" ${r === s.role ? "selected" : ""}>${r[0].toUpperCase() + r.slice(1)}</option>`).join("")}</select>`}
+      ${s.fixed || s.email === me ? "<span></span>" : `<button type="button" class="btn btn-danger btn-sm" onclick="removeTeam('${esc(s.email)}')">Remove</button>`}
+    </div>`).join("") : `<div class="empty">No one on the team list yet.</div>`;
+  } catch (e) { $("teamErr").textContent = e.message; }
+}
+
+async function teamPost(body) {
+  $("teamErr").textContent = "";
+  try { await api("/api/admin/staff", { method: "POST", body: JSON.stringify(body) }); await renderTeam(); return true; }
+  catch (e) { $("teamErr").textContent = e.message; return false; }
+}
+async function addTeam() {
+  if (await teamPost({ email: $("t_email").value, name: $("t_name").value, role: $("t_role").value })) { $("t_email").value = ""; $("t_name").value = ""; }
+}
+const setRole = (email, role) => teamPost({ email, role });
+const removeTeam = (email) => confirm(`Remove ${email}? They lose access straight away.`) && teamPost({ email, remove: true });
+
+// ---------- export ----------
+
+function exportCSV() {
+  // A leading = + - @ makes spreadsheets run the cell as a formula.
+  const c = (v) => `"${String(v ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+  const lines = [["type", "date", "title / description", "programme", "client / party", "segment / category", "status", "revenue (RM)", "revenue status", "cost (RM)", "vendor", "due", "paid on"].join(",")];
+  for (const p of D.programmes) {
+    lines.push([ "programme", p.date, p.title, p.programme, p.client, OPT.segments[p.segment], p.status, p.revenue.amount, p.revenue.status, costOf(p), "", "", p.revenue.paidAt ].map(c).join(","));
+    for (const k of p.costs || []) lines.push([ "programme cost", p.date, k.description, p.title, "", OPT.costCategories[k.category], k.status, "", "", k.amount, k.vendor, k.dueDate, k.paidAt ].map(c).join(","));
+  }
+  for (const e of D.entries) lines.push([ e.kind, e.date, e.description, "", e.party, (e.kind === "income" ? OPT.incomeCategories : OPT.costCategories)[e.category], e.status, e.kind === "income" ? e.amount : "", "", e.kind === "expense" ? e.amount : "", e.kind === "expense" ? e.party : "", e.dueDate, e.paidAt ].map(c).join(","));
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `mywiphealing-company-${cur.y}.csv`; a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ---------- boot ----------
+
+document.querySelectorAll("#payFilter button").forEach((b) => b.addEventListener("click", () => { payFilter = b.dataset.f; renderPayments(); }));
+
+(async () => {
+  if (!token) return location.replace("/admin.html?next=company");
+  try {
+    const now = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" });
+    cur = { y: Number(now.slice(0, 4)), m: Number(now.slice(5, 7)) - 1 };
+    await load(cur.y);
+    $("loading").classList.add("hidden");
+    $("dash").classList.remove("hidden");
+  } catch (e) {
+    $("loading").innerHTML = `<div class="card empty">⚠ ${esc(e.message)} <a href="/admin.html">Back to login</a></div>`;
+  }
+})();
+</script>
+</body>
+</html>

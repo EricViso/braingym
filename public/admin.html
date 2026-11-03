@@ -82,6 +82,26 @@
   .quote-tools .qrow .qtext { flex: 1; color: var(--ink); }
   .author-in { border: 1.5px solid var(--ink); border-radius: var(--radius-pill); padding: 6px 12px; font: inherit; font-size: 12.5px; }
 
+  /* ── Team login: stacked fields, small links under the button ── */
+  #gateForm { margin-top: 18px; }
+  #gateForm input { margin: 0 0 10px; }
+  #gateForm input[hidden] { display: none; }
+  .gate-links { margin-top: 12px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+  .gate-links a { color: var(--muted-strong); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .gate-links .ok { color: var(--forest); font-size: 13.5px; }
+
+  /* ── Company dashboard banner (above the impact dashboards) ── */
+  .companycard {
+    display: flex; align-items: center; gap: 18px; text-decoration: none; color: var(--ink);
+    background: var(--banana-bright); border: 1.5px solid var(--ink); border-radius: 24px; padding: 18px 22px;
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .companycard:hover { transform: translateY(-2px); box-shadow: 5px 5px 0 var(--ink); }
+  .companycard h4 { font-family: var(--font-display); font-size: 1.25rem; font-weight: 800; }
+  .companycard p { font-size: 13px; color: rgba(29,29,31,.75); margin-top: 2px; }
+  .companycard .go { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--white); background: var(--ink); border-radius: var(--radius-pill); padding: 6px 14px; white-space: nowrap; }
+  .whoami { color: rgba(255,255,255,.75); font-size: 12.5px; align-self: center; }
+
   @media (max-width: 1100px) { .navcards { grid-template-columns: repeat(2, 1fr); } }
   @media (max-width: 900px) { .navcards { grid-template-columns: 1fr; } }
   @media (max-width: 560px) { .bar-row .name { flex-basis: 40%; } }
@@ -93,11 +113,17 @@
   <svg class="sticker" viewBox="0 0 100 100" aria-hidden="true"><use href="/img/doodles.svg#d-sparkle"/></svg>
   <svg class="sticker two" viewBox="0 0 100 100" aria-hidden="true"><use href="/img/doodles.svg#d-star"/></svg>
   <img class="logo" src="/img/wip-logo.png" alt="myWIPhealing">
-  <h2>Admin Hub</h2>
-  <p class="hint">myWIPhealing team only</p>
-  <input type="password" id="pw" placeholder="Password" aria-label="Password" autofocus>
-  <button class="btn btn-primary" onclick="login()">Enter</button>
-  <div id="loginError" class="err"></div>
+  <h2 id="gateTitle">Team login</h2>
+  <p class="hint" id="gateHint">myWIPhealing team only</p>
+  <form id="gateForm" onsubmit="event.preventDefault(); submitGate()">
+    <input type="text" id="g_name" placeholder="Your name" aria-label="Your name" autocomplete="name" hidden>
+    <input type="email" id="g_email" placeholder="Work email" aria-label="Email" autocomplete="username">
+    <input type="password" id="pw" placeholder="Password" aria-label="Password" autocomplete="current-password">
+    <input type="password" id="g_pw2" placeholder="Type the password again" aria-label="Password again" autocomplete="new-password" hidden>
+    <button class="btn btn-primary" id="gateBtn" type="submit">Sign in</button>
+  </form>
+  <div id="loginError" class="err" role="alert"></div>
+  <div class="gate-links" id="gateLinks"></div>
 </div>
 
 <div id="dash" class="wrap stack" style="display:none">
@@ -112,10 +138,20 @@
       </div>
     </div>
     <div class="bar-actions">
+      <span class="whoami" id="whoami"></span>
       <button class="btn btn-ghost-dark btn-sm" onclick="exportCSV()">⬇ Export CSV</button>
       <button class="btn btn-on-dark btn-sm" onclick="logout()">Logout</button>
     </div>
   </div>
+
+  <!-- Internal company dashboard -->
+  <a class="companycard" href="/company.html">
+    <div>
+      <h4>Company Dashboard</h4>
+      <p>Monthly programme schedule, revenue, programme costing &amp; vendor payments. Manage team logins here too.</p>
+    </div>
+    <span class="go">Open →</span>
+  </a>
 
   <!-- Dashboard nav -->
   <div class="navcards">
@@ -169,6 +205,7 @@
   </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.0/dist/umd/supabase.js" integrity="sha384-xPW3QHswsICVC2mW6BFNwMbhpLkbZ133fKOhxNx3QGGgAOJfL3O9t8r2aWn1aez6" crossorigin="anonymous"></script>
 <script>
 let token = sessionStorage.getItem("adminToken") || "";
 let allResponses = [];
@@ -195,20 +232,170 @@ async function api(path, opts = {}) {
   return data;
 }
 
-async function login() {
-  $("loginError").textContent = "";
-  try {
-    const res = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("pw").value }) });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Login failed");
-    token = data.token; sessionStorage.setItem("adminToken", token);
-    showDash();
-  } catch (e) { $("loginError").textContent = e.message; }
+// ---------- team login ----------
+// Everyone signs in with their own email + password (Supabase Auth, the same
+// accounts system as the Harmoni Circle hub). The server then checks the email
+// is on the team list and hands back a staff token with their role: admins
+// land on this hub, everyone else on the company dashboard. The shared team
+// password still works, as a fallback for admins.
+
+let sb = null;
+const RETURN_TO = location.origin + "/admin.html";
+const NEXT = new URLSearchParams(location.search).get("next");
+
+const GATE_MODES = {
+  signin:   { title: "Team login", hint: "Sign in with your work email", btn: "Sign in", fields: ["g_email", "pw"] },
+  signup:   { title: "Set up your login", hint: "Use the work email an admin added to the team list", btn: "Create my login", fields: ["g_name", "g_email", "pw", "g_pw2"] },
+  forgot:   { title: "Reset password", hint: "We'll email you a link to choose a new one", btn: "Send reset link", fields: ["g_email"] },
+  reset:    { title: "New password", hint: "Choose a new password for your team login", btn: "Save password", fields: ["pw", "g_pw2"] },
+  password: { title: "Team password", hint: "Admin fallback: the shared team password", btn: "Enter", fields: ["pw"] },
+  sent:     { title: "Check your email", hint: "", btn: "", fields: [] },
+};
+
+function setMode(mode, message = "") {
+  const m = GATE_MODES[mode];
+  $("login").dataset.mode = mode;
+  $("gateTitle").textContent = m.title;
+  $("gateHint").textContent = m.hint;
+  $("gateBtn").textContent = m.btn;
+  $("gateBtn").hidden = !m.btn;
+  for (const id of ["g_name", "g_email", "pw", "g_pw2"]) $(id).hidden = !m.fields.includes(id);
+  $("pw").placeholder = mode === "reset" || mode === "signup" ? "New password (8+ characters)" : "Password";
+  $("pw").autocomplete = mode === "reset" || mode === "signup" ? "new-password" : "current-password";
+  $("loginError").textContent = mode === "sent" ? "" : message;
+  const link = (label, to) => `<a onclick="setMode('${to}')">${label}</a>`;
+  const links = {
+    signin: (sb ? [link("Forgot password?", "forgot"), link("First time here? Set up your login", "signup")] : []).concat(link("Use the team password instead", "password")),
+    signup: [link("Already set up? Sign in", "signin")],
+    forgot: [link("Back to sign in", "signin")],
+    reset: [],
+    password: sb ? [link("Sign in with your email instead", "signin")] : [],
+    sent: [`<span class="ok">${esc(message)}</span>`, link("Back to sign in", "signin")],
+  }[mode];
+  $("gateLinks").innerHTML = links.join("");
+  $("dash").style.display = "none"; $("login").style.display = "block";
+  const first = m.fields.find((id) => !$(id).value) || m.fields[0];
+  if (first) $(first).focus();
 }
 
-function logout() {
-  token = ""; sessionStorage.removeItem("adminToken");
-  $("dash").style.display = "none"; $("login").style.display = "block";
+async function submitGate() {
+  const mode = $("login").dataset.mode;
+  const email = $("g_email").value.trim();
+  const pw = $("pw").value;
+  $("loginError").textContent = "";
+  $("gateBtn").disabled = true;
+  try {
+    if (mode === "password") {
+      const res = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Login failed");
+      return signedIn(data);
+    }
+    if (mode === "forgot") {
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: RETURN_TO + "?reset=1" });
+      if (error) throw error;
+      return setMode("sent", `If ${email} has a login, a reset link is on its way.`);
+    }
+    if (mode === "signup" || mode === "reset") {
+      if (pw.length < 8) throw new Error("Use at least 8 characters.");
+      if (pw !== $("g_pw2").value) throw new Error("The two passwords don't match. Try typing them again.");
+    }
+    if (mode === "reset") {
+      const { error } = await sb.auth.updateUser({ password: pw });
+      if (error) throw error;
+      history.replaceState(null, "", RETURN_TO);
+      return trade();
+    }
+    if (mode === "signup") {
+      const name = $("g_name").value.trim();
+      if (name.length < 2) throw new Error("Tell us your name");
+      const { data, error } = await sb.auth.signUp({ email, password: pw, options: { data: { full_name: name }, emailRedirectTo: RETURN_TO } });
+      if (error) throw error;
+      if (!data.session) return setMode("sent", `Check ${email} for a link to confirm your login, then come back here to sign in.`);
+      return trade();
+    }
+    const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+    if (error) throw error;
+    await trade();
+  } catch (e) {
+    $("loginError").textContent = /invalid login credentials/i.test(e.message || "") ? "That email and password don't match. Try again, or reset your password." : e.message;
+  } finally {
+    $("gateBtn").disabled = false;
+  }
+}
+
+// Swap the Supabase session for a staff token (only works for emails on the
+// team list).
+async function trade() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return setMode("signin");
+  const res = await fetch("/api/staff/login", { method: "POST", headers: { Authorization: "Bearer " + session.access_token } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    // Not on the list: sign out so they can try another account.
+    if (data.notStaff) await sb.auth.signOut({ scope: "local" });
+    return setMode("signin", data.error || "Couldn't sign you in. Try again.");
+  }
+  signedIn(data);
+}
+
+function signedIn(data) {
+  token = data.token;
+  sessionStorage.setItem("adminToken", token);
+  sessionStorage.setItem("staff", JSON.stringify(data.staff || {}));
+  $("pw").value = ""; $("g_pw2").value = "";
+  route(data.staff || {});
+}
+
+// Admins get this hub (or wherever ?next= sent them); everyone else gets
+// the company dashboard, the only page their role opens.
+function route(staff) {
+  if (staff.role !== "admin" || NEXT === "company") return location.replace("/company.html");
+  $("whoami").textContent = staff.email || "";
+  showDash().catch(() => logout());
+}
+
+async function logout() {
+  token = ""; sessionStorage.removeItem("adminToken"); sessionStorage.removeItem("staff");
+  if (sb) await sb.auth.signOut({ scope: "local" }).catch(() => {});
+  setMode(sb ? "signin" : "password");
+}
+
+async function boot() {
+  let cfg = { auth: false };
+  try { cfg = await fetch("/api/member/config").then((r) => r.json()); } catch {}
+  if (cfg.auth && window.supabase) sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+
+  // Arriving from a reset email (?reset=1, type=recovery in the hash) or a
+  // confirmation link. Read the URL before Supabase tidies it up.
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const query = new URLSearchParams(location.search);
+  const recovering = query.get("reset") === "1" || hash.get("type") === "recovery";
+  const linkError = hash.get("error_description") || query.get("error_description");
+  if (sb) sb.auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") setMode("reset"); });
+  if (query.get("logout") === "1") {
+    history.replaceState(null, "", RETURN_TO);
+    return logout();
+  }
+
+  if (token) {
+    try {
+      const me = await fetch("/api/staff/me", { headers: { Authorization: "Bearer " + token } });
+      if (me.ok) return route((await me.json()).staff);
+    } catch {}
+    token = ""; sessionStorage.removeItem("adminToken");
+  }
+  if (!sb) return setMode("password");
+
+  const { data: { session } } = await sb.auth.getSession();
+  if (linkError) {
+    history.replaceState(null, "", RETURN_TO);
+    return setMode(recovering ? "forgot" : "signin", "That email link has expired or was already used." + (recovering ? " Enter your email for a new one." : ""));
+  }
+  if ($("login").dataset.mode === "reset") return;
+  if (recovering) return session ? setMode("reset") : setMode("forgot", "That reset link has expired. Enter your email for a new one.");
+  if (session) return trade();
+  setMode("signin");
 }
 
 async function showDash() {
@@ -348,8 +535,7 @@ function exportCSV() {
   URL.revokeObjectURL(url);
 }
 
-$("pw").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
-if (token) showDash().catch(logout); else $("login").style.display = "block";
+boot();
 </script>
 </body>
 </html>

@@ -116,6 +116,57 @@ create trigger members_set_updated_at
 -- Emails and names: service_role only, same as the other tables.
 alter table public.members enable row level security;
 
+-- Internal company dashboard (/company.html). Staff sign in with their own
+-- Supabase Auth account; a row in `staff` is what lets that account in, and
+-- with which role (viewer, manager, admin). Programmes carry their schedule,
+-- revenue and cost lines; `company_entries` holds income and expenses that
+-- belong to no programme. Whole records live in `data`, as elsewhere.
+create table if not exists public.staff (
+  seq        bigint generated always as identity,
+  id         uuid primary key,
+  email      text not null,
+  data       jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists staff_seq_key on public.staff (seq);
+create unique index if not exists staff_email_key on public.staff (lower(email));
+
+create table if not exists public.company_programmes (
+  seq        bigint generated always as identity,
+  id         uuid primary key,
+  data       jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists company_programmes_seq_key on public.company_programmes (seq);
+create index if not exists company_programmes_date_idx on public.company_programmes ((data->>'date'));
+
+create table if not exists public.company_entries (
+  seq        bigint generated always as identity,
+  id         uuid primary key,
+  data       jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists company_entries_seq_key on public.company_entries (seq);
+create index if not exists company_entries_date_idx on public.company_entries ((data->>'date'));
+
+drop trigger if exists staff_set_updated_at on public.staff;
+create trigger staff_set_updated_at
+  before update on public.staff
+  for each row execute function public.set_updated_at();
+drop trigger if exists company_programmes_set_updated_at on public.company_programmes;
+create trigger company_programmes_set_updated_at
+  before update on public.company_programmes
+  for each row execute function public.set_updated_at();
+drop trigger if exists company_entries_set_updated_at on public.company_entries;
+create trigger company_entries_set_updated_at
+  before update on public.company_entries
+  for each row execute function public.set_updated_at();
+
+-- Company finances and the team list: service_role only, like every table here.
+alter table public.staff enable row level security;
+alter table public.company_programmes enable row level security;
+alter table public.company_entries enable row level security;
+
 -- Supabase's ensure_rls event trigger runs public.rls_auto_enable() as
 -- SECURITY DEFINER. It is only meant to fire on DDL, so nobody calling the REST
 -- API (/rest/v1/rpc/rls_auto_enable) should be able to execute it.

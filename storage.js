@@ -32,7 +32,14 @@ const hasPrimary = useUpstash || useNodeRedis || !process.env.VERCEL;
 
 // One Redis list per entity. The responses key predates the events feature;
 // its name is load-bearing (existing Redis stores hold data under it).
-const KEYS = { responses: "responses", events: "events", members: "members" };
+const KEYS = {
+  responses: "responses",
+  events: "events",
+  members: "members",
+  staff: "staff",
+  programmes: "company_programmes",
+  entries: "company_entries",
+};
 
 let upstash = null;
 if (useUpstash) {
@@ -235,6 +242,25 @@ const appendMember = (record) =>
 const updateMember = (index, record) =>
   updateRecord(KEYS.members, index, record, supabase.members.save);
 
+// ---------- internal company dashboard ----------
+
+// Team accounts allowed into the staff dashboard, with their role.
+const loadStaff = () => loadList(KEYS.staff, supabase.staff.load);
+const appendStaff = (record) => appendRecord(KEYS.staff, record, supabase.staff.save);
+const updateStaff = (index, record) => updateRecord(KEYS.staff, index, record, supabase.staff.save);
+
+// Scheduled programmes, each carrying its revenue and cost lines.
+const loadProgrammes = () => loadList(KEYS.programmes, supabase.programmes.load);
+const appendProgramme = (record) =>
+  appendRecord(KEYS.programmes, record, supabase.programmes.save);
+const updateProgramme = (index, record) =>
+  updateRecord(KEYS.programmes, index, record, supabase.programmes.save);
+
+// Income and expenses that belong to no programme (rent, grants, software).
+const loadEntries = () => loadList(KEYS.entries, supabase.entries.load);
+const appendEntry = (record) => appendRecord(KEYS.entries, record, supabase.entries.save);
+const updateEntry = (index, record) => updateRecord(KEYS.entries, index, record, supabase.entries.save);
+
 // Whether a record submitted right now could actually be stored. `ready` is a
 // config-level check; this one confirms the store will really accept a write.
 // Without it, a Supabase-only deployment whose table is missing would look fine
@@ -257,6 +283,17 @@ async function writableEvents() {
   return ok
     ? null
     : "Supabase is the only configured store and its `events` table is missing. Run supabase/schema.sql in that project, then redeploy.";
+}
+
+// Same check for the company dashboard tables, by name: "staff",
+// "programmes" or "entries".
+async function writableCompany(name) {
+  if (hasPrimary) return null;
+  if (!supabase.enabled) return null;
+  const ok = await supabase[name].preflight();
+  return ok
+    ? null
+    : `Supabase is the only configured store and its \`${name === "staff" ? "staff" : "company_" + name}\` table is missing. Run supabase/schema.sql in that project, then redeploy.`;
 }
 
 // Counts held by each store, so a silently-empty primary is visible.
@@ -341,6 +378,16 @@ module.exports = {
   loadMembers,
   appendMember,
   updateMember,
+  loadStaff,
+  appendStaff,
+  updateStaff,
+  loadProgrammes,
+  appendProgramme,
+  updateProgramme,
+  loadEntries,
+  appendEntry,
+  updateEntry,
+  writableCompany,
   backends,
   health,
   writable,

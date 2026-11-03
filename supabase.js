@@ -261,6 +261,18 @@ const responses = makeTable("responses", {
 const events = makeTable("events", { toRow: eventToRow, fromRow: eventFromRow });
 const members = makeTable("members", { toRow: memberToRow, fromRow: memberFromRow });
 
+// ---- internal company dashboard (staff, programmes, finance entries) ----
+
+// The whole record rides in `data`; only the columns worth indexing are
+// pulled out. Same jsonb-first approach as the other tables.
+const wholeRecord = (extra = () => ({})) => ({
+  toRow: (record) => ({ id: record.id, data: record, ...extra(record) }),
+  fromRow: (row) => ({ ...(row.data || {}), id: row.id }),
+});
+const staff = makeTable("staff", wholeRecord((r) => ({ email: String(r.email || "").toLowerCase() })));
+const programmes = makeTable("company_programmes", wholeRecord());
+const entries = makeTable("company_entries", wholeRecord());
+
 // ---- auth (memberSHIPS logins via Supabase Auth) ----
 
 // The anon key is public by design: the browser needs it to sign in. The
@@ -323,6 +335,9 @@ async function getUser(accessToken) {
         email: u.email || "",
         name: meta.full_name || meta.name || "",
         provider: (u.app_metadata && u.app_metadata.provider) || "email",
+        // Staff access keys on the email, so it must be one the person proved
+        // they own (see /api/staff/login).
+        emailConfirmed: Boolean(u.email_confirmed_at || u.confirmed_at),
       }
     : null;
   if (userCache.size > 1000) userCache.clear();
@@ -330,23 +345,36 @@ async function getUser(accessToken) {
   return user;
 }
 
-// Whether Google sign-in is switched on in the Supabase dashboard, so the
-// page only offers "Continue with Google" when it will work. Cached for five
-// minutes; any error reads as "off".
-let googleCache = { at: 0, on: false };
-async function googleEnabled() {
-  if (!URL_BASE || !ANON_KEY) return false;
-  if (Date.now() - googleCache.at < 5 * 60_000) return googleCache.on;
-  let on = false;
+// The project's public auth settings, cached for five minutes. Any error
+// reads as Google off and auto-confirm on (the cautious answer for both).
+let settingsCache = { at: 0, google: false, autoconfirm: true };
+async function authSettings() {
+  if (!URL_BASE || !ANON_KEY) return { google: false, autoconfirm: true };
+  if (Date.now() - settingsCache.at < 5 * 60_000) return settingsCache;
+  let google = false;
+  let autoconfirm = true;
   try {
     const res = await fetch(`${URL_BASE}/auth/v1/settings`, { headers: { apikey: ANON_KEY } });
-    if (res.ok) on = Boolean(((await res.json()).external || {}).google);
+    if (res.ok) {
+      const s = await res.json();
+      google = Boolean((s.external || {}).google);
+      autoconfirm = Boolean(s.mailer_autoconfirm);
+    }
   } catch (e) {
     console.error("Supabase auth settings check failed:", e.message);
   }
-  googleCache = { at: Date.now(), on };
-  return on;
+  settingsCache = { at: Date.now(), google, autoconfirm };
+  return settingsCache;
 }
+
+// Whether Google sign-in is switched on in the Supabase dashboard, so the
+// page only offers "Continue with Google" when it will work.
+const googleEnabled = async () => (await authSettings()).google;
+
+// Whether new email accounts are confirmed without the owner clicking a link.
+// When they are, anyone could sign up under a teammate's address, so staff
+// email sign-in stays off.
+const emailsAutoconfirmed = async () => (await authSettings()).autoconfirm;
 
 module.exports = {
   enabled,
@@ -357,6 +385,9 @@ module.exports = {
   preflight: responses.preflight,
   events,
   members,
+  staff,
+  programmes,
+  entries,
   auth: {
     url: URL_BASE,
     anonKey: ANON_KEY,
@@ -364,6 +395,7 @@ module.exports = {
     reason: authReason,
     getUser,
     googleEnabled,
+    emailsAutoconfirmed,
   },
   SCHEMA_VERSION,
 };
