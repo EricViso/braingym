@@ -170,6 +170,10 @@
   .gate-note { font-size: .82rem; color: var(--muted); margin-top: 6px; }
   #gate .s1 { width: 58px; top: -26px; right: -18px; transform: rotate(14deg); }
   #gate .s2 { width: 50px; bottom: -22px; left: -20px; transform: rotate(-10deg); }
+  @media (max-width: 560px) {
+    #gate .s1 { width: 46px; right: -4px; }
+    #gate .s2 { width: 40px; left: -4px; }
+  }
   #gate form { display: flex; flex-direction: column; gap: 10px; }
   #gate form input { margin-bottom: 0; }
   #gate .tags { margin: 18px 0 0; }
