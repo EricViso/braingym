@@ -6,6 +6,7 @@ const supabase = require("./supabase");
 const stats = require("./stats");
 const survey = require("./survey");
 const notify = require("./notify");
+const company = require("./company");
 
 const app = express();
 app.disable("x-powered-by");
@@ -34,20 +35,58 @@ const ADMIN_TOKEN_KEY = crypto
   .digest();
 const ADMIN_TOKEN_HOURS = 12;
 
+// Staff who sign in with their own email get "s.<expiry>.<email>.<hmac>"
+// instead. Its key must not be derivable from the published default
+// password, so it mixes in a server secret when one exists.
+const STAFF_TOKEN_KEY = crypto
+  .createHash("sha256")
+  .update(
+    "wip-staff:" +
+      (process.env.ADMIN_TOKEN_SECRET ||
+        process.env.SURVEY_SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        ADMIN_PASSWORD)
+  )
+  .digest();
+
 const adminSig = (exp) =>
   crypto.createHmac("sha256", ADMIN_TOKEN_KEY).update("admin:" + exp).digest("base64url");
+const staffSig = (exp, email) =>
+  crypto.createHmac("sha256", STAFF_TOKEN_KEY).update(`staff:${exp}:${email}`).digest("base64url");
+
+const tokenExpiry = () => Math.floor(Date.now() / 1000) + ADMIN_TOKEN_HOURS * 3600;
 
 function issueAdminToken() {
-  const exp = Math.floor(Date.now() / 1000) + ADMIN_TOKEN_HOURS * 3600;
+  const exp = tokenExpiry();
   return `${exp}.${adminSig(exp)}`;
 }
 
-function adminTokenValid(token) {
-  const [exp, sig] = String(token).split(".");
-  if (!/^\d+$/.test(exp || "") || Number(exp) < Date.now() / 1000) return false;
-  const a = Buffer.from(sig || "");
-  const b = Buffer.from(adminSig(exp));
+function issueStaffToken(email) {
+  const exp = tokenExpiry();
+  return `s.${exp}.${Buffer.from(email).toString("base64url")}.${staffSig(exp, email)}`;
+}
+
+function sigMatches(given, expected) {
+  const a = Buffer.from(given || "");
+  const b = Buffer.from(expected);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// Who a token belongs to: { email } for a staff sign-in, { email: null } for
+// the shared team password, or null when it's missing, forged or expired.
+function readAdminToken(token) {
+  const parts = String(token).split(".");
+  const fresh = (exp) => /^\d+$/.test(exp || "") && Number(exp) >= Date.now() / 1000;
+  if (parts.length === 2) {
+    const [exp, sig] = parts;
+    return fresh(exp) && sigMatches(sig, adminSig(exp)) ? { email: null } : null;
+  }
+  if (parts.length === 4 && parts[0] === "s") {
+    const [, exp, emailB64, sig] = parts;
+    const email = Buffer.from(emailB64 || "", "base64url").toString();
+    return fresh(exp) && email && sigMatches(sig, staffSig(exp, email)) ? { email } : null;
+  }
+  return null;
 }
 
 // Constant-time string comparison (hashing first evens out the lengths).
@@ -330,18 +369,177 @@ app.post("/api/admin/login", async (req, res) => {
   }
   const password = typeof (req.body && req.body.password) === "string" ? req.body.password : "";
   if (password && sameSecret(password, ADMIN_PASSWORD)) {
-    res.json({ token: issueAdminToken() });
+    res.json({ token: issueAdminToken(), staff: { email: null, name: "Team password", role: "admin", legacy: true } });
   } else {
     res.status(401).json({ error: "Wrong password" });
   }
 });
 
-function requireAdmin(req, res, next) {
-  if (ADMIN_PASSWORD_UNSAFE) return res.status(401).json({ error: "Unauthorized" });
-  const token = (req.headers.authorization || "").replace("Bearer ", "");
-  if (adminTokenValid(token)) return next();
-  res.status(401).json({ error: "Unauthorized" });
+// ---------- staff accounts (company dashboard + admin hub) ----------
+
+// Roles, least to most: viewers read the company dashboard, managers also
+// edit its schedule and finances, admins also see participant data in the
+// Admin Hub and manage the team list.
+const STAFF_ROLES = ["viewer", "manager", "admin"];
+const roleRank = (role) => STAFF_ROLES.indexOf(role);
+
+// Always admins, whatever the stored list says, so the first admin can get in
+// to add everyone else (and can't be locked out by an edit).
+const STAFF_ADMINS = new Set(
+  String(process.env.STAFF_ADMINS || "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+);
+
+const normEmail = (e) => String(e || "").trim().toLowerCase();
+
+// The stored team list without removed people, plus STAFF_ADMINS.
+async function staffList() {
+  const stored = (await storage.loadStaff()).filter((s) => s && s.email && !s.removed);
+  const byEmail = new Map(stored.map((s) => [normEmail(s.email), { ...s, email: normEmail(s.email) }]));
+  for (const email of STAFF_ADMINS) {
+    byEmail.set(email, { ...(byEmail.get(email) || { email, name: "" }), role: "admin", fixed: true });
+  }
+  return [...byEmail.values()];
 }
+
+async function staffFor(email) {
+  if (!email) return null;
+  return (await staffList()).find((s) => s.email === normEmail(email)) || null;
+}
+
+// The role is looked up on every request rather than baked into the token,
+// so removing someone or changing their role takes effect straight away.
+function requireStaff(minRole = "viewer") {
+  return async (req, res, next) => {
+    const token = (req.headers.authorization || "").replace("Bearer ", "").trim();
+    const who = readAdminToken(token);
+    if (!who) return res.status(401).json({ error: "Unauthorized" });
+    try {
+      if (who.email === null) {
+        // The shared team password stands for the original admin login.
+        if (ADMIN_PASSWORD_UNSAFE) return res.status(401).json({ error: "Unauthorized" });
+        req.staff = { email: null, name: "Team password", role: "admin", legacy: true };
+      } else {
+        const member = await staffFor(who.email);
+        if (!member) return res.status(401).json({ error: "Your access has been removed. Ask an admin." });
+        req.staff = { email: member.email, name: member.name || "", role: member.role };
+      }
+      if (roleRank(req.staff.role) < roleRank(minRole)) {
+        return res.status(403).json({ error: "Your role doesn't allow this. Ask an admin." });
+      }
+      next();
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  };
+}
+
+const requireAdmin = requireStaff("admin");
+
+// Email + password sign-in: the page signs in with Supabase Auth, then trades
+// that session here for a staff token, if the email is on the team list.
+app.post("/api/staff/login", async (req, res) => {
+  if (await overLimit(req, "staff-login", 20, 15 * 60)) {
+    return res.status(429).json({ error: "Too many tries. Wait 15 minutes and try again." });
+  }
+  if (!(await supabase.auth.ready())) {
+    return res.status(503).json({ error: supabase.auth.reason() });
+  }
+  const accessToken = (req.headers.authorization || "").replace("Bearer ", "").trim();
+  try {
+    if (await supabase.auth.emailsAutoconfirmed()) {
+      console.error("Staff login refused: Supabase confirms new emails automatically.");
+      return res.status(503).json({
+        error: "Team sign-in is off until Supabase asks new accounts to confirm their email (Authentication → Sign In / Providers → Email → Confirm email).",
+      });
+    }
+    const user = await supabase.auth.getUser(accessToken);
+    if (!user || !user.email) return res.status(401).json({ error: "Please sign in again." });
+    // Anyone can create a Supabase account under any address; until it's
+    // confirmed it proves nothing about who owns the inbox.
+    if (!user.emailConfirmed) {
+      return res.status(403).json({ error: `Confirm ${user.email} first: open the link we emailed you, then sign in.` });
+    }
+    const member = await staffFor(user.email);
+    if (!member) {
+      return res.status(403).json({
+        error: `${user.email} isn't on the team list yet. Ask an admin to add it, then sign in again.`,
+        notStaff: true,
+      });
+    }
+    res.json({
+      token: issueStaffToken(member.email),
+      staff: { email: member.email, name: member.name || user.name || "", role: member.role },
+    });
+  } catch (e) {
+    console.error("Staff login failed:", e.message);
+    res.status(503).json({ error: "Couldn't check your login just now. Try again in a moment." });
+  }
+});
+
+app.get("/api/staff/me", requireStaff(), (req, res) => {
+  res.json({ staff: req.staff, roles: STAFF_ROLES });
+});
+
+app.get("/api/admin/staff", requireAdmin, async (req, res) => {
+  try {
+    const list = await staffList();
+    res.json({
+      staff: list
+        .map((s) => ({ email: s.email, name: s.name || "", role: s.role, fixed: Boolean(s.fixed), addedAt: s.addedAt || null }))
+        .sort((a, b) => roleRank(b.role) - roleRank(a.role) || a.email.localeCompare(b.email)),
+      roles: STAFF_ROLES,
+    });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Add someone or change their role/name: { email, name?, role }. With
+// { email, remove: true } takes them off the list (the record stays, flagged,
+// since the storage lists never delete).
+app.post("/api/admin/staff", requireAdmin, async (req, res) => {
+  if (!storage.ready) return res.status(500).json({ error: storage.reason });
+  const notWritable = await storage.writableCompany("staff");
+  if (notWritable) return res.status(500).json({ error: notWritable });
+  try {
+    const b = req.body || {};
+    const email = normEmail(b.email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new Error("Enter a valid email address");
+    if (STAFF_ADMINS.has(email)) throw new Error("This person is a permanent admin (set in STAFF_ADMINS) and can't be changed here.");
+    if (b.remove && email === req.staff.email) throw new Error("You can't remove yourself.");
+    if (!b.remove && !STAFF_ROLES.includes(b.role)) throw new Error("Pick a role");
+    const name = optText(b.name, "Name", 80);
+
+    const stored = await storage.loadStaff();
+    const index = stored.findIndex((s) => normEmail(s.email) === email);
+    const now = new Date().toISOString();
+    const by = req.staff.email || "team password";
+    if (index < 0) {
+      if (b.remove) return res.json({ ok: true });
+      await storage.appendStaff({ id: crypto.randomUUID(), email, name, role: b.role, addedAt: now, addedBy: by });
+    } else {
+      const record = stored[index];
+      if (b.remove) {
+        record.removed = true;
+        record.removedAt = now;
+        record.removedBy = by;
+      } else {
+        delete record.removed;
+        record.role = b.role;
+        if (b.name !== undefined) record.name = name;
+        record.updatedAt = now;
+        record.updatedBy = by;
+      }
+      await storage.updateStaff(index, record);
+    }
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
 
 // Admin hub: full stats + every response (with AI analysis) + participant
 // groupings + a hint of which open-text fields can be approved as quotes.
@@ -1826,5 +2024,9 @@ app.get("/api/cron/reminders", async (req, res) => {
     res.status(500).json({ error: e.message });
   }
 });
+
+// ---------- internal company dashboard ----------
+
+company.mount(app, { storage, requireStaff });
 
 module.exports = app;

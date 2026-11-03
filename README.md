@@ -29,6 +29,9 @@ approved.
    - `ADMIN_PASSWORD` — password for the admin-gated dashboards. On Vercel, admin login stays
      off until this is set to something other than the local default. Admin sign-ins last 12 hours,
      and changing it signs every admin out. Login tries are limited to 10 per 15 minutes per address.
+   - `STAFF_ADMINS` — comma-separated work emails that are always admins of the team login
+     (see "Team login & company dashboard" below). Add yourself here first, then add everyone
+     else from the dashboard's **Team access** button.
    - `MEMBER_INVITE_CODE` — invite code a new account enters once to join the Harmoni Circle
      hub (`MEMBER_PASSWORD` still works as the old name). See "Member logins" below.
    - `SUPABASE_ANON_KEY` — needed for member logins (plus the Supabase URL/service key below)
@@ -60,9 +63,49 @@ approved.
 | Community Health dashboard | `/community.html` | Public (anonymised, shareable social proof) |
 | Corporate Impact dashboard | `/corporate.html` | Admin password |
 | Participant Journeys | `/participant.html` | Admin password (internal) |
-| Admin Hub | `/admin.html` | Admin password |
+| Admin Hub / team login | `/admin.html` | Team email + password (admin role), or the admin password |
+| Company dashboard | `/company.html` | Team email + password (any role) |
 | WIP Harmoni Circle hub | `/circle/` (`#propose`, `#me` deep-link) | Member account (Supabase Auth) + one-time invite code |
 | Harmoni Circles admin | `/admin-harmoni.html` | Admin password |
+
+## Team login & company dashboard
+
+`/admin.html` is the login page for the whole team. Everyone signs in with their own work
+email and password (Supabase Auth, the same account system as the Harmoni Circle hub), and
+only emails on the team list get in. Each person has a role:
+
+| Role | Can do |
+|------|--------|
+| Viewer | See the company dashboard |
+| Manager | Also add and edit programmes, income, expenses and payments |
+| Admin | Also the Admin Hub (participant data) and the other impact dashboards, and manage the team list |
+
+Admins land on the Admin Hub, everyone else on `/company.html`. The old shared
+`ADMIN_PASSWORD` still works as an admin fallback ("Use the team password instead"). Roles are
+checked on every request, so removing someone takes effect immediately.
+
+**The company dashboard** (`/company.html`) shows, month by month: the programme schedule,
+revenue (booked, received, still to come, and quotes not yet confirmed), costs, profit and
+margin, a revenue-vs-costs chart for the year, per-programme costing, a breakdown of where the
+money went, and vendor payments (outstanding, overdue, paid, with one-click "Mark paid").
+Each programme carries its own revenue and cost lines; each cost line is a vendor payment with
+its own vendor, due date and paid status. Income and overheads that belong to no programme
+(grants, rent, software) are added as separate entries. Approved WIP Harmoni Circles appear in
+the schedule automatically, with ticket money from RSVPs marked paid counted as revenue. CSV
+export covers the selected year. Amounts are RM.
+
+**One-time setup** (Supabase dashboard of the survey project):
+
+1. Run the updated `supabase/schema.sql` (adds `staff`, `company_programmes`, `company_entries`).
+2. Authentication → Sign In / Providers → Email: keep **Confirm email** on. Team sign-in
+   refuses to work without it, because otherwise anyone could register a teammate's address.
+3. Authentication → URL Configuration: add `https://www.mywiphealing.com/admin.html` to the
+   redirect URLs (for confirmation and password-reset links).
+4. Set `STAFF_ADMINS` on Vercel and redeploy.
+
+To add a teammate: **Team access** on the company dashboard → enter their email and role. They
+then open `/admin.html`, choose "First time here? Set up your login", confirm their email, and
+sign in.
 
 ## The website (WordPress snapshot)
 
