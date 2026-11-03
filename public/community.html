@@ -64,6 +64,8 @@
   .bar-row .tier { font-size: 13.5px; color: var(--ink); }
   .bar-fill { font-size: 13px; }
   .prog-tabs .btn { font-size: 14.5px; padding: 9px 16px; }
+  /* Long programme names wrap instead of pushing past a phone's edge. */
+  @media (max-width: 560px) { .prog-tabs .btn { white-space: normal; text-align: left; max-width: 100%; } }
   .grid > .quote { transform: none; box-shadow: none; }
   .quote .quote-text { font-style: normal; line-height: 1.65; }
   .appbar .sticker { display: none; }

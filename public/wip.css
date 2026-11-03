@@ -157,7 +157,12 @@ body {
 .foot .brand { font-family: var(--font-display); }
 .btn:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--forest); outline-offset: 2px; }
 
+/* Stickers hang off card corners; never let them widen the page on phones. */
+html, body { overflow-x: clip; }
+
 @media (max-width: 560px) {
+  .gate-card .sticker { right: -4px; }
+  .gate-card .sticker.two { left: -4px; }
   .appbar h1 { font-size: 1.35rem; }
   .appbar .sticker { display: none; }
   .grid-4 { grid-template-columns: repeat(2, 1fr); gap: 12px; }

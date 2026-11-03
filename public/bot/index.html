@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>myWIPhealing — Impact Survey</title>
 <meta name="theme-color" content="#F5EFE6">
 <link rel="icon" href="/img/favicon.webp" type="image/webp">
@@ -28,9 +28,11 @@
   }
 
   html, body { height: 100%; }
+  /* --app-h is the visible height above the on-screen keyboard (set from
+     visualViewport below), so the composer is never hidden behind it. */
   body {
     display: flex; flex-direction: column; align-items: center;
-    height: 100dvh; overflow: hidden;
+    height: 100vh; height: var(--app-h, 100dvh); overflow: hidden;
     background:
       radial-gradient(1200px 600px at 110% -10%, rgba(213,252,75,.28), transparent 60%),
       radial-gradient(900px 500px at -10% 110%, rgba(255,222,230,.55), transparent 60%),
@@ -48,7 +50,7 @@
   .d4 { width: 64px; bottom: 9%; right: 4%; --r: -6deg; animation-delay: -2s; }
   .d5 { width: 36px; top: 42%; right: 9%;  --r: 20deg; animation-delay: -6s; }
   /* Phones: keep doodles in the margins, away from the headline and bubbles */
-  @media (max-width: 899px) {
+  @media (max-width: 767px) {
     .doodle { opacity: .5; }
     .d1 { width: 30px; top: auto; bottom: 22%; left: -8px; }
     .d4 { width: 44px; bottom: 13%; right: -10px; }
@@ -77,7 +79,7 @@
     width: 100%; max-width: 680px; flex: 1; min-height: 0;
     display: flex; flex-direction: column;
   }
-  @media (min-width: 900px) {
+  @media (min-width: 768px) {
     .stage {
       margin: 16px 0 24px;
       background: rgba(255,255,255,.72);
@@ -119,13 +121,29 @@
     padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: 10px;
     border-bottom-color: rgba(29,29,31,.18); background: rgba(245,239,230,.85);
   }
-  @media (min-width: 900px) { header.hero.slim { background: rgba(255,255,255,.8); } }
+  @media (min-width: 768px) { header.hero.slim { background: rgba(255,255,255,.8); } }
   .hero.slim .logo { height: 30px; }
   .hero.slim h1, .hero.slim .sub, .hero.slim .meta { display: none; }
   .hero.slim .slim-title {
     display: block; font-family: var(--font-display); font-weight: 700; font-size: 1.02rem;
   }
   .hero.slim .slim-title small { display: block; font-family: var(--font-body); font-weight: 500; font-size: .74rem; color: var(--muted); }
+
+  /* Short screens (landscape phones, small laptops): a tighter header so the
+     chat keeps most of the height. */
+  @media (max-height: 720px) {
+    header.hero { padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: 10px; }
+    .hero .logo { height: 34px; }
+    .hero h1 { font-size: clamp(1.35rem, 4.4vw, 1.8rem); margin-top: 2px; }
+    .hero .meta { margin-top: 6px; }
+    .intro { margin-top: 12px; }
+  }
+  @media (min-width: 768px) and (max-height: 720px) { .stage { margin: 10px 0 14px; } }
+  @media (max-height: 520px) { .hero .sub, .hero .meta { display: none; } }
+
+  /* Typing on a phone or tablet: the keyboard takes half the screen, so drop
+     the site bar and keep the header slim to leave room for the chat. */
+  body.typing .sitebar, body.typing .doodles { display: none; }
 
   /* ── Chat ── */
   #chat {
@@ -200,7 +218,7 @@
     content: ''; position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px;
     background: var(--banana-bright); border-radius: 50%; border: 2px solid var(--stone);
   }
-  @media (min-width: 900px) { .row.user .msg::after { border-color: #fbf9f5; } }
+  @media (min-width: 768px) { .row.user .msg::after { border-color: #fbf9f5; } }
 
   /* typing dots */
   .dots { display: inline-flex; gap: 5px; padding: 4px 2px; }
@@ -721,8 +739,39 @@ chat.addEventListener("scroll", () => {
   // Collapsing the header grows the chat, which can pull scrollTop back to 0.
   // Only expand again if the chat would still overflow with the big header.
   if (chat.scrollTop > 30) hero.classList.add("slim");
-  else if (chat.scrollTop < 8 && chat.scrollHeight > chat.clientHeight + 160) hero.classList.remove("slim");
+  else if (!document.body.classList.contains("typing") && chat.scrollTop < 8 && chat.scrollHeight > chat.clientHeight + 160) hero.classList.remove("slim");
 }, { passive: true });
+
+// Keep the page exactly as tall as what's visible. Android (with the
+// interactive-widget hint) shrinks the page itself when the keyboard opens;
+// iOS doesn't, it overlays the keyboard and pans the page, which pushes the
+// composer off screen. Sizing to visualViewport and undoing the pan keeps
+// the composer sitting just above the keyboard on both.
+const vv = window.visualViewport;
+function fitViewport() {
+  if (!vv) return;
+  document.documentElement.style.setProperty("--app-h", Math.round(vv.height) + "px");
+  if (vv.offsetTop > 0 || window.scrollY > 0) window.scrollTo(0, 0);
+}
+if (vv) {
+  vv.addEventListener("resize", fitViewport);
+  vv.addEventListener("scroll", fitViewport);
+  fitViewport();
+}
+
+const touch = window.matchMedia("(pointer: coarse)");
+input.addEventListener("focus", () => {
+  if (!touch.matches) return;
+  document.body.classList.add("typing");
+  hero.classList.add("slim");
+  // Once the keyboard has finished sliding up, bring the question and the
+  // box back into view.
+  setTimeout(() => { fitViewport(); scrollDown(); input.scrollIntoView({ block: "nearest" }); }, 300);
+});
+input.addEventListener("blur", () => {
+  document.body.classList.remove("typing");
+  setTimeout(fitViewport, 300);
+});
 
 // kick off once a language is picked: the whole chat runs in that language,
 // then ask the AI for its greeting + first question. A Circle link note is
